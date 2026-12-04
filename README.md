@@ -8,6 +8,8 @@ download link is placed on your clipboard — ready to paste into **jDownloader*
 **Search → copy → download.** No browsing archive.org, no guessing URL patterns,
 no repeated logins.
 
+![The app: search "lego", select a game, copy the link](docs/screenshot-crop.png)
+
 > **Legal notice** — this tool only builds a local metadata index and generates
 > links to files hosted by archive.org. It does not host, mirror, or distribute
 > any game content. Only use it for material you are legally entitled to
