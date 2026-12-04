@@ -359,16 +359,15 @@ def web_ui_server_api_and_security():
         tmp = Path(tmp)
         make_db(tmp).close()
         with _TempData(tmp):
-            state = web.AppState(Config(tmp / "config.json"), tmp / "games.db")
-            srv = web.UIServer(state, 0)
-            thread = threading.Thread(target=srv.serve_forever, daemon=True)
-            thread.start()
-            port, token = state.port, state.token
+            app = web.App(Config(tmp / "config.json"), tmp / "games.db")
+            srv = web.Server(app, 0)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            port, token = app.port, app.token
             try:
                 # the page itself loads without the token
                 status, data = _http(port, "/")
-                assert status == 200 and b"FPKG Catalog" in data["_raw"]
-                # API refuses calls without the per-launch token ...
+                assert status == 200 and b'id="grid"' in data["_raw"]
+                # the API refuses calls without the per-launch token ...
                 assert _http(port, "/api/state")[0] == 403
                 assert _http(port, "/api/state", token="wrong")[0] == 403
                 # ... and requests for other host names (DNS rebinding)
@@ -377,36 +376,29 @@ def web_ui_server_api_and_security():
                 assert _http(port, "/../server.py")[0] == 404
 
                 status, data = _http(port, "/api/state", token=token)
-                assert status == 200 and data["games"] == 5, data
-                assert data["cookie"]["logged_in"] is False
+                assert status == 200 and data["games"] == 5 and data["connected"] is False, data
 
                 status, data = _http(port, "/api/search?q=limbo", token=token)
-                assert status == 200 and data["rows"][0]["title"] == "LIMBO", data
-                game_id = data["rows"][0]["id"]
-                status, data = _http(port, f"/api/game?id={game_id}", token=token)
-                assert status == 200 and "curl" in data["game"]["commands"]
+                assert status == 200 and data["games"][0]["title"] == "LIMBO", data
+                assert data["games"][0]["url"].startswith("https://archive.org/download/")
 
-                status, data = _http(port, "/api/search?region=EU&sort=size", token=token)
-                assert [r["title"] for r in data["rows"]] == [
-                    "The Last of Us Remastered", "LEGO Batman 3 Beyond Gotham"]
+                status, data = _http(port, "/api/search?region=EU", token=token)
+                assert sorted(g["title"] for g in data["games"]) == [
+                    "LEGO Batman 3 Beyond Gotham", "The Last of Us Remastered"]
 
                 # cookies without the archive.org login are refused, not saved
                 status, data = _http(port, "/api/cookies", token=token,
                                      body={"text": "foo=bar; theme=dark"})
-                assert status == 400 and "login" in data["error"]
+                assert status == 400 and "login" in data["error"], data
                 assert not (tmp / "cookies.txt").exists()
-                status, data = _http(port, "/api/cookies", token=token, body={
-                    "text": "logged-in-user=me%40example.com; logged-in-sig=abc123"})
-                assert status == 200 and data["cookie"]["logged_in"] is True, data
 
                 # only known pages can be opened from the UI
-                status, _ = _http(port, "/api/open", token=token,
-                                  body={"url": "https://evil.example/"})
-                assert status == 400
+                assert _http(port, "/api/open", token=token, body={"link": "https://evil.example/"})[0] == 400
+                assert _http(port, "/api/nope", token=token)[0] == 404
             finally:
                 srv.shutdown()
                 srv.server_close()
-                state.close()
+                app.close()
 
 
 @check

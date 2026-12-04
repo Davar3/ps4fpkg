@@ -40,7 +40,6 @@ def main() -> int:
         "--distpath", str(ROOT / "dist"),
         "--workpath", str(ROOT / "build"),
         "--specpath", str(ROOT / "build"),
-        # The classic Tk window is optional; the app window doesn't need Tk.
         "--hidden-import", "ps4fpkg.webui.server",
     ]
     if sys.platform == "darwin":

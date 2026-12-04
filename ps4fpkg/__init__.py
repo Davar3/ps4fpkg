@@ -6,7 +6,7 @@ Typical usage::
     ps4fpkg build-index          # scrape metadata -> local games.db (one time)
     ps4fpkg search limbo         # offline search
     ps4fpkg link --query limbo   # ready-to-run download command
-    ps4fpkg gui                  # desktop window
+    ps4fpkg gui                  # app window
 """
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"

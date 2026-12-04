@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.0
+
+Simplified everything.
+
+- **One screen:** search bar, region filter, cover grid, and a detail panel with
+  **Download** and **Copy link**. Selecting several games turns the panel into
+  a batch panel.
+- **Settings is three rows:** archive.org connection, where downloads go,
+  catalog update.
+- **Setup is one sheet:** four numbered steps and a Paste button. The catalog
+  builds by itself on first launch. Cookies are checked with archive.org as soon
+  as they're pasted.
+- Removed: letter strip, sort menu, list view, status chips, banner, hover
+  buttons, download-command panel, multi-step onboarding, the shortcuts page and
+  all helper text.
+- Removed the classic Tk window (`gui --classic`). The app window replaces it.
+- Server: 9 endpoints in one `ROUTES` table, down from 17. UI code is about
+  half its former size.
+- Added `AGENTS.md`. Shorter README.
+- CI: bash on every OS. Python 3.9 is skipped on Apple-silicon macOS, which
+  GitHub doesn't provide.
+
 ## 1.1.0
 
 ### New app window

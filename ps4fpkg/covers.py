@@ -64,7 +64,7 @@ def cover_url(title_id: str, config=None) -> str:
 
 
 def thumbnail_url(title_id: str, config=None) -> str:
-    """Smaller JPEG thumb: the web UI's grid uses it (the classic Tk window can't decode JPEG)."""
+    """Smaller JPEG thumbnail, used by the app window's grid."""
     template = (config or {}).get("cover_thumb_url") if config is not None else None
     if not template:
         template = constants.DEFAULT_COVER_THUMB_URL

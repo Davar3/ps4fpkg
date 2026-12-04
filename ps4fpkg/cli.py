@@ -486,8 +486,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_config.set_defaults(func=cmd_config)
 
     p_gui = sub.add_parser("gui", help="open the app window")
-    p_gui.add_argument("--classic", action="store_true",
-                       help="the original Tk window instead of the modern one")
     p_gui.add_argument("--no-browser", action="store_true",
                        help="don't open a window; print the address instead")
     p_gui.add_argument("--port", type=int, default=0,
@@ -509,16 +507,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _run_gui(config: Config, args=None) -> int:
-    if args is not None and getattr(args, "classic", False):
-        from . import app
-
-        try:
-            return app.run(config)
-        except (RuntimeError, ImportError) as exc:
-            _err(str(exc))
-            _err("no display available - use 'ps4fpkg search NAME --copy' instead")
-            return 1
-
     from .webui import server
 
     return server.run(

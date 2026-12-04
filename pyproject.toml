@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ps4fpkg"
-version = "1.1.0"
+version = "1.2.0"
 description = "Offline-searchable PS4 FPKG catalog: covers, instant search, one-click send to JDownloader/FDM"
 readme = "README.md"
 requires-python = ">=3.9"

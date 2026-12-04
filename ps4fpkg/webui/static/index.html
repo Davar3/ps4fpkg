@@ -9,400 +9,68 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <div id="app" class="app">
-    <!-- ───────────── top bar ───────────── -->
-    <header class="topbar">
-      <div class="brand">
-        <img src="icon.svg" alt="" class="brand-mark" width="28" height="28">
-        <div class="brand-text">
-          <span class="brand-name">FPKG Catalog</span>
-          <span class="brand-sub" id="brandStats">loading…</span>
-        </div>
-      </div>
+  <header class="bar">
+    <input id="q" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search">
+    <nav id="regions" class="seg" aria-label="Region"></nav>
+    <button id="openSettings" class="icon" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>
+    </button>
+  </header>
 
-      <label class="search" for="q">
-        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="Search games" autocomplete="off" spellcheck="false" aria-label="Search games">
-        <kbd class="search-kbd">/</kbd>
-        <button id="qClear" class="icon-btn ghost search-clear" title="Clear search (Esc)" aria-label="Clear search" hidden>
-          <svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        </button>
-      </label>
-
-      <div class="top-actions">
-        <button id="cookieChip" class="chip-status" title="archive.org cookie">
-          <span class="dot"></span><span class="label">Cookie</span>
-        </button>
-        <button id="jdChip" class="chip-status" title="JDownloader">
-          <span class="dot"></span><span class="label">JDownloader</span>
-        </button>
-        <button id="openSettings" class="icon-btn" title="Settings (,)" aria-label="Settings">
-          <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-        </button>
-      </div>
-    </header>
-
-    <!-- ───────────── filter row ───────────── -->
-    <div class="filterbar">
-      <div class="seg" id="regionSeg" role="radiogroup" aria-label="Region"></div>
-      <div class="letters" id="letters" aria-label="Jump to letter"></div>
-      <div class="filter-right">
-        <label class="select">
-          <span>Sort</span>
-          <select id="sort" aria-label="Sort by">
-            <option value="relevance">Best match</option>
-            <option value="title">Title A–Z</option>
-            <option value="size">Largest first</option>
-            <option value="date">Recently added</option>
-          </select>
-        </label>
-        <div class="seg seg-icons" role="radiogroup" aria-label="View">
-          <button data-view="grid" class="on" title="Grid view" aria-label="Grid view">
-            <svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-          </button>
-          <button data-view="list" title="List view" aria-label="List view">
-            <svg class="i" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ───────────── banner ───────────── -->
-    <div id="banner" class="banner" hidden>
-      <svg class="i" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
-      <div class="banner-text"><strong>No archive.org cookie yet.</strong> Searching works, but downloads need your archive.org login.</div>
-      <button class="btn btn-sm" data-open-settings="account">Add cookie</button>
-    </div>
-
-    <!-- ───────────── body ───────────── -->
-    <div class="body">
-      <main class="results" id="results" tabindex="-1">
-        <div class="results-head">
-          <h1 id="resultsTitle">All games</h1>
-          <span id="resultsCount" class="muted"></span>
-        </div>
-        <div id="grid" class="grid" role="listbox" aria-label="Games" aria-multiselectable="true"></div>
-        <div id="sentinel" class="sentinel"></div>
-        <div id="empty" class="empty" hidden></div>
-      </main>
-
-      <aside id="detail" class="detail" aria-label="Game details" hidden>
-        <div class="detail-scroll">
-          <button class="icon-btn ghost detail-close" id="detailClose" title="Close (Esc)" aria-label="Close details">
-            <svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
-          </button>
-          <div class="detail-hero">
-            <div class="detail-backdrop" id="dBackdrop"></div>
-            <div class="detail-cover" id="dCover"></div>
-          </div>
-          <div class="detail-main">
-            <h2 id="dTitle"></h2>
-            <div class="tags" id="dTags"></div>
-            <div class="facts">
-              <div><span class="fact-k">Size</span><span class="fact-v" id="dSize"></span></div>
-              <div><span class="fact-k">Version</span><span class="fact-v" id="dVersion"></span></div>
-              <div><span class="fact-k">Title ID</span><span class="fact-v mono" id="dTid"></span></div>
-            </div>
-
-            <div class="actions" id="dActions"></div>
-
-            <div class="section">
-              <div class="section-head">
-                <span>Download command</span>
-                <div class="seg seg-sm" id="fmtSeg" role="radiogroup" aria-label="Command style"></div>
-              </div>
-              <div class="codebox">
-                <code id="dCmd"></code>
-                <button class="icon-btn ghost codebox-copy" id="copyCmd" title="Copy command" aria-label="Copy command">
-                  <svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
-                </button>
-              </div>
-            </div>
-
-            <div class="section">
-              <div class="section-head"><span>File</span></div>
-              <div class="filename mono" id="dFile"></div>
-            </div>
-          </div>
-        </div>
-      </aside>
-    </div>
-
-    <!-- ───────────── selection bar ───────────── -->
-    <div id="selbar" class="selbar" hidden>
-      <div class="selbar-info"><strong id="selCount">0</strong> selected · <span id="selSize"></span></div>
-      <div class="selbar-actions">
-        <button class="btn btn-primary" id="selJd">
-          <svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-          Send to JDownloader
-        </button>
-        <button class="btn" id="selFdm">Send to FDM</button>
-        <button class="btn" id="selCopy">Copy links</button>
-        <button class="btn ghost" id="selClear">Clear</button>
-      </div>
-    </div>
+  <div class="main">
+    <main id="results">
+      <div id="grid" role="listbox" aria-label="Games" aria-multiselectable="true"></div>
+      <div id="more"></div>
+      <div id="note" class="note" hidden></div>
+    </main>
+    <aside id="detail" hidden>
+      <div id="art" class="art"></div>
+      <h1 id="title"></h1>
+      <p id="meta"></p>
+      <button id="primary" class="primary"></button>
+      <button id="secondary"></button>
+    </aside>
   </div>
 
-  <!-- ───────────── settings ───────────── -->
-  <dialog id="settings" class="modal" aria-labelledby="settingsTitle">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2 id="settingsTitle">Settings</h2>
-        <button class="icon-btn ghost" data-close aria-label="Close settings">
-          <svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        </button>
+  <dialog id="settings" aria-label="Settings">
+    <div class="row">
+      <span>archive.org</span>
+      <span id="connState"></span>
+      <button id="openConnect">Connect</button>
+    </div>
+    <div class="row">
+      <span>Download with</span>
+      <div id="via" class="seg">
+        <button data-via="jdownloader">JDownloader</button>
+        <button data-via="fdm">FDM</button>
+        <button data-via="copy">Copy link</button>
       </div>
-      <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="account" class="on">archive.org cookie</button>
-        <button role="tab" data-tab="catalog">Catalog</button>
-        <button role="tab" data-tab="downloads">Download managers</button>
-        <button role="tab" data-tab="about">Shortcuts &amp; about</button>
-      </nav>
-
-      <section class="tab-panel" data-panel="account">
-        <div class="status-card" id="cookieCard"></div>
-        <ol class="steps">
-          <li>Sign in at <a href="#" data-archive="https://archive.org/account/login">archive.org</a> in your browser.</li>
-          <li>Open the <b>Cookie-Editor</b> extension on any archive.org page → <b>Export</b> → <b>JSON</b>.</li>
-          <li>Paste it below (a <code>cookies.txt</code> file or a <code>Cookie:</code> header also works).</li>
-        </ol>
-        <textarea id="cookieText" rows="6" spellcheck="false" placeholder='[{"name": "logged-in-user", ...}]'></textarea>
-        <div class="row">
-          <button class="btn btn-primary" id="cookieSave">Save cookie</button>
-          <label class="btn">Load file…<input type="file" id="cookieFile" accept=".json,.txt,text/plain,application/json" hidden></label>
-          <span class="grow"></span>
-          <button class="btn" id="cookieTest">Test it</button>
-          <button class="btn" id="cookieHeader" title="For JDownloader / FDM cookie settings">Copy for download manager</button>
-          <button class="btn danger ghost" id="cookieClear">Remove</button>
-        </div>
-        <p class="hint">Stored only on this computer, readable by your user account only. It's sent to archive.org and nowhere else.
-          Need the walkthrough? <a href="#" id="rerunSetup">Open the setup guide</a>.</p>
-      </section>
-
-      <section class="tab-panel" data-panel="catalog" hidden>
-        <div class="stats" id="catalogStats"></div>
-        <div class="row">
-          <button class="btn btn-primary" id="buildBtn">Update catalog</button>
-          <button class="btn" id="rebuildBtn" title="Re-download every letter">Full rebuild</button>
-          <button class="btn ghost" id="stopBtn" hidden>Stop</button>
-          <span class="grow"></span>
-          <button class="btn ghost" id="openData">Open data folder</button>
-        </div>
-        <div class="progress" id="buildProgress" hidden><div class="bar"></div></div>
-        <pre class="log" id="buildLog" hidden></pre>
-      </section>
-
-      <section class="tab-panel" data-panel="downloads" hidden>
-        <div class="mgr" id="mgrJd"></div>
-        <div class="mgr" id="mgrFdm"></div>
-        <p class="hint">Your download manager also needs your archive.org login. In JDownloader add an archive.org
-          account (Settings → Account Manager), or paste the cookie from <b>Copy for download manager</b>
-          into its cookie settings.</p>
-        <label class="setting">
-          <span><b>Enter</b> key does</span>
-          <select id="enterAction">
-            <option value="copy">Copy the link</option>
-            <option value="jdownloader">Send to JDownloader</option>
-            <option value="fdm">Send to Free Download Manager</option>
-          </select>
-        </label>
-      </section>
-
-      <section class="tab-panel" data-panel="about" hidden>
-        <div class="shortcuts">
-          <div><kbd>/</kbd> or <kbd>Ctrl</kbd><kbd>K</kbd><span>Search</span></div>
-          <div><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd><span>Move between games</span></div>
-          <div><kbd>Enter</kbd><span>Copy link (changeable)</span></div>
-          <div><kbd>Shift</kbd><kbd>Enter</kbd><span>Send to JDownloader</span></div>
-          <div><kbd>Space</kbd><span>Select for batch</span></div>
-          <div><kbd>Ctrl</kbd><kbd>A</kbd><span>Select all loaded</span></div>
-          <div><kbd>Esc</kbd><span>Close / clear</span></div>
-          <div><kbd>,</kbd><span>Settings</span></div>
-        </div>
-        <p class="hint" id="aboutText"></p>
-        <p class="hint">This app only indexes archive.org's public file lists and builds links to files hosted there.
-          It doesn't host or distribute anything. Only download what you're legally entitled to.</p>
-      </section>
+    </div>
+    <div class="row">
+      <span>Catalog</span>
+      <span id="catalogState"></span>
+      <button id="update">Update</button>
     </div>
   </dialog>
 
-  <!-- ───────────── first-run setup ───────────── -->
-  <dialog id="onboard" class="modal onboard" aria-labelledby="obTitle">
-    <div class="modal-card">
-      <div class="ob-top">
-        <ol class="ob-steps" id="obSteps">
-          <li data-step="welcome">Welcome</li>
-          <li data-step="catalog">Catalog</li>
-          <li data-step="cookie">archive.org login</li>
-          <li data-step="manager">Download manager</li>
-        </ol>
-        <button class="icon-btn ghost" id="obClose" title="Close setup" aria-label="Close setup">
-          <svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        </button>
-      </div>
-
-      <!-- 1. welcome -->
-      <section class="ob-panel" data-panel="welcome">
-        <img src="icon.svg" alt="" width="56" height="56" class="ob-logo">
-        <h2 id="obTitle">Welcome to FPKG Catalog</h2>
-        <p class="ob-lead">Find any game in the archive.org PS4 collection in a second, then send it straight to your download manager.</p>
-        <div class="ob-features">
-          <div><b>Instant search</b><span>Searches a copy of the catalog saved on your computer, with covers.</span></div>
-          <div><b>One click to download</b><span>Sends links straight to JDownloader or Free Download Manager.</span></div>
-          <div><b>Private</b><span>Everything stays on your computer. Your login only goes to archive.org.</span></div>
-        </div>
-        <p class="ob-muted">Setup takes about 2 minutes. You only do it once.</p>
-        <div class="ob-nav"><span class="grow"></span><button class="btn btn-primary" data-ob-next>Let’s set it up</button></div>
-      </section>
-
-      <!-- 2. catalog -->
-      <section class="ob-panel" data-panel="catalog" hidden>
-        <h2>Build your catalog</h2>
-        <p class="ob-lead">The app reads archive.org’s public list of games once (about a minute). After that, searching works offline and instantly.</p>
-        <div class="status-card" id="obCatalogCard"></div>
-        <div class="progress" id="obBuildProgress" hidden><div class="bar"></div></div>
-        <pre class="log" id="obBuildLog" hidden></pre>
-        <div class="ob-nav">
-          <button class="btn ghost" data-ob-back>Back</button>
-          <span class="grow"></span>
-          <button class="btn" id="obBuild">Build catalog</button>
-          <button class="btn btn-primary" data-ob-next id="obCatalogNext">Next</button>
-        </div>
-      </section>
-
-      <!-- 3. cookie -->
-      <section class="ob-panel" data-panel="cookie" hidden>
-        <h2>Connect your archive.org account</h2>
-        <div class="ob-result ok ob-already" id="obCookieAlready" hidden></div>
-        <p class="ob-lead">These games are in a <b>members-only</b> archive.org collection, so downloads need proof that you’re signed in. That proof is a <b>cookie</b>, a small login pass your browser already has. You copy it once and paste it here.</p>
-
-        <div class="ob-task" data-task="account">
-          <span class="ob-num">1</span>
-          <div class="ob-task-body">
-            <b>Sign in to archive.org</b>
-            <span>Use your normal browser. No account? Creating one is free.</span>
-            <div class="ob-task-actions">
-              <button class="btn btn-sm" data-open="archive-login">Open archive.org sign-in</button>
-              <button class="btn btn-sm ghost" data-open="archive-signup">Create a free account</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="ob-task" data-task="extension">
-          <span class="ob-num">2</span>
-          <div class="ob-task-body">
-            <b>Install the free “Cookie-Editor” extension</b>
-            <span>It’s the easiest way to copy your login cookie. Pick your browser:</span>
-            <div class="ob-task-actions">
-              <button class="btn btn-sm" data-open="cookie-editor-chrome">Chrome / Brave</button>
-              <button class="btn btn-sm" data-open="cookie-editor-edge">Edge</button>
-              <button class="btn btn-sm" data-open="cookie-editor-firefox">Firefox</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="ob-task" data-task="export">
-          <span class="ob-num">3</span>
-          <div class="ob-task-body">
-            <b>Export your cookies</b>
-            <span>On any <b>archive.org</b> page, click the Cookie-Editor icon (top-right of the browser, maybe under the puzzle-piece icon) → <b>Export</b> → <b>JSON</b>. They’re now copied.</span>
-            <div class="ob-mock" aria-hidden="true">
-              <div class="ob-mock-bar"><span></span><span></span><span></span><em>archive.org</em><i class="ob-mock-ext">🍪</i></div>
-              <div class="ob-mock-pop"><div>logged-in-sig</div><div>logged-in-user</div><div class="ob-mock-foot"><b>Export ▾</b><span>JSON ✓</span></div></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="ob-task" data-task="paste">
-          <span class="ob-num">4</span>
-          <div class="ob-task-body">
-            <b>Paste them here</b>
-            <span>Click <b>Paste from clipboard</b>, or click in the box and press <kbd>Ctrl</kbd><kbd>V</kbd> (<kbd>⌘</kbd><kbd>V</kbd> on Mac). The app saves and checks it automatically.</span>
-            <div class="ob-paste">
-              <textarea id="obCookieText" rows="4" spellcheck="false" placeholder="Paste the exported cookies here"></textarea>
-              <div class="ob-task-actions">
-                <button class="btn btn-primary btn-sm" id="obPaste">Paste from clipboard</button>
-                <button class="btn btn-sm" id="obSaveCookie">Save</button>
-                <label class="btn btn-sm ghost">Load a file…<input type="file" id="obCookieFile" accept=".json,.txt,text/plain,application/json" hidden></label>
-              </div>
-            </div>
-            <div class="ob-result" id="obCookieResult" hidden></div>
-          </div>
-        </div>
-
-        <details class="ob-faq">
-          <summary>Is this safe? What exactly is stored?</summary>
-          <p>The cookie is saved only on this computer, in a file only your user account can read. The app sends it only to archive.org, to check that downloads work. It’s like a password for your archive.org session, so don’t share it. Sessions expire after a while. If downloads stop working, repeat steps 3 and 4.</p>
-        </details>
-        <details class="ob-faq">
-          <summary>Other ways to get the cookie</summary>
-          <p>Any of these formats work: Cookie-Editor’s JSON export, a Netscape <code>cookies.txt</code> file (from extensions like “Get cookies.txt LOCALLY”), or the <code>Cookie:</code> header copied from your browser’s developer tools (F12 → Network → any archive.org request).</p>
-        </details>
-
-        <div class="ob-nav">
-          <button class="btn ghost" data-ob-back>Back</button>
-          <span class="grow"></span>
-          <button class="btn ghost" id="obSkipCookie">Skip for now</button>
-          <button class="btn btn-primary" data-ob-next id="obCookieNext" disabled>Next</button>
-        </div>
-      </section>
-
-      <!-- 4. download manager -->
-      <section class="ob-panel" data-panel="manager" hidden>
-        <h2>Connect your download manager</h2>
-        <p class="ob-lead">The app hands links to your download manager, which then does the actual download. It needs your archive.org login too.</p>
-        <div class="mgr" id="obJd"></div>
-        <div class="ob-task">
-          <span class="ob-num">✓</span>
-          <div class="ob-task-body">
-            <b>Give JDownloader your archive.org login (once)</b>
-            <span>In JDownloader: <b>Settings → Account Manager → Add</b>, pick <b>archive.org</b> and sign in. Some JDownloader versions ask for a cookie instead of a password. Use the button below and paste it there.</span>
-            <div class="ob-task-actions">
-              <button class="btn btn-sm" id="obCopyCookie">Copy cookie for JDownloader / FDM</button>
-              <button class="btn btn-sm ghost" data-open="jdownloader">Get JDownloader 2</button>
-            </div>
-          </div>
-        </div>
-        <div class="mgr" id="obFdm"></div>
-        <label class="setting">
-          <span>When I press <b>Enter</b> on a game</span>
-          <select id="obEnterAction">
-            <option value="copy">Copy the link</option>
-            <option value="jdownloader">Send it to JDownloader</option>
-            <option value="fdm">Send it to Free Download Manager</option>
-          </select>
-        </label>
-        <div class="ob-nav">
-          <button class="btn ghost" data-ob-back>Back</button>
-          <span class="grow"></span>
-          <button class="btn btn-primary" id="obFinish">Start searching</button>
-        </div>
-      </section>
-    </div>
+  <dialog id="connect" aria-labelledby="connectTitle">
+    <h2 id="connectTitle">Connect archive.org</h2>
+    <ol>
+      <li><span>Sign in to archive.org</span><button data-link="archive-login">Open</button></li>
+      <li><span>Add Cookie-Editor</span>
+        <span class="group">
+          <button data-link="cookie-editor-chrome">Chrome</button>
+          <button data-link="cookie-editor-edge">Edge</button>
+          <button data-link="cookie-editor-firefox">Firefox</button>
+        </span></li>
+      <li><span>On archive.org, Cookie-Editor → Export → JSON</span></li>
+      <li><span>Paste it here</span><button id="paste" class="primary">Paste</button></li>
+    </ol>
+    <p id="connectError" class="error" role="alert" hidden></p>
+    <button id="later" class="quiet">Later</button>
   </dialog>
 
-  <!-- ───────────── "you need a cookie" prompt ───────────── -->
-  <dialog id="needCookie" class="modal modal-sm" aria-labelledby="ncTitle">
-    <div class="modal-card ob-ask">
-      <h2 id="ncTitle">Downloads need your archive.org login</h2>
-      <p>These games are in a members-only archive.org collection. Without your login cookie, the download manager gets an <b>“access denied” (401)</b> error. Setting it up takes about 2 minutes.</p>
-      <div class="ob-nav">
-        <button class="btn ghost" id="ncAnyway">Continue anyway</button>
-        <span class="grow"></span>
-        <button class="btn btn-primary" id="ncSetup">Set it up now</button>
-      </div>
-    </div>
-  </dialog>
-
-  <div id="toasts" class="toasts" aria-live="polite"></div>
-  <div id="locked" class="locked" hidden>
-    <div>
-      <img src="icon.svg" alt="" width="48" height="48">
-      <h2>Open this from the app</h2>
-      <p>This page needs the private link the app opens for you. Start <code>ps4fpkg</code> again.</p>
-    </div>
-  </div>
-
+  <div id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>
 </html>
