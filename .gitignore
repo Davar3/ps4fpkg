@@ -1,0 +1,31 @@
+# Local data / secrets - never commit these
+cookies.txt
+*.cookies.txt
+archive-cookies*.json
+games.db
+games.db-wal
+games.db-shm
+*.pkg
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# Local config overrides
+config.local.json
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Scratch
+*.screenshot*.png
+gui-screenshot*.png
