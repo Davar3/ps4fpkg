@@ -67,6 +67,19 @@ DEFAULT_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
+#: Companion item whose GAMES.json maps each pkg URL to its CUSA title id.
+DEFAULT_FPKGI_URL = (
+    "https://archive.org/download/ps4-fpkg-collection-english-fpkgi/GAMES.json"
+)
+
+#: Covers live in the "icons" item, one CUSAxxxxx.png per game.
+DEFAULT_COVER_URL = (
+    "https://archive.org/download/ps4-fpkg-collection-english-icons/{title_id}.png"
+)
+DEFAULT_COVER_THUMB_URL = (
+    "https://archive.org/download/ps4-fpkg-collection-english-icons/{title_id}_thumb.jpg"
+)
+
 #: Default seconds between consecutive archive.org requests (policy: 2-5 s).
 DEFAULT_RATE_LIMIT = 2.0
 MIN_RATE_LIMIT = 0.5

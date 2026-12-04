@@ -35,6 +35,7 @@ class BuildReport:
     files_seen: int = 0
     games_inserted: int = 0
     games_updated: int = 0
+    enriched: int = 0
     errors: list[str] = field(default_factory=list)
     auth_required: bool = False
     started_at: str = ""
@@ -46,6 +47,8 @@ class BuildReport:
             f"{self.games_inserted} new",
             f"{self.games_updated} updated",
         ]
+        if self.enriched:
+            bits.append(f"{self.enriched} with covers")
         if self.letters_failed:
             bits.append(f"{self.letters_failed} failed")
         return "; ".join(bits)

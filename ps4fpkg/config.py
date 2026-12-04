@@ -23,6 +23,10 @@ DEFAULTS: dict = {
     "dir_listing_url": constants.DEFAULT_DIR_LISTING_URL,
     "download_url": constants.DEFAULT_DOWNLOAD_URL,
     "letters": constants.LETTERS,
+    # --- covers / official metadata ---
+    "fpkgi_url": constants.DEFAULT_FPKGI_URL,
+    "cover_url": constants.DEFAULT_COVER_URL,
+    "cover_thumb_url": constants.DEFAULT_COVER_THUMB_URL,
     # --- politeness ---
     "rate_limit": constants.DEFAULT_RATE_LIMIT,
     "user_agent": constants.DEFAULT_USER_AGENT,

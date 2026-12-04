@@ -18,7 +18,7 @@ from pathlib import Path
 from . import constants
 from .utils import normalise, sort_key
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS games (
@@ -86,6 +86,7 @@ class Database:
 
     def _ensure_schema(self) -> bool:
         self.conn.executescript(SCHEMA_SQL)
+        self._migrate()
         try:
             self.conn.executescript(FTS_SQL)
             fts = True
@@ -97,6 +98,18 @@ class Database:
         )
         self.conn.commit()
         return fts
+
+    def _migrate(self) -> None:
+        """Add columns introduced after the first release (safe to re-run)."""
+        existing = {row["name"] for row in self.conn.execute("PRAGMA table_info(games)")}
+        for name, decl in (
+            ("title_id", "TEXT NOT NULL DEFAULT ''"),
+            ("cover_url", "TEXT NOT NULL DEFAULT ''"),
+            ("release", "TEXT NOT NULL DEFAULT ''"),
+            ("min_fw", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if name not in existing:
+                self.conn.execute(f"ALTER TABLE games ADD COLUMN {name} {decl}")
 
     def close(self) -> None:
         try:
@@ -194,6 +207,39 @@ class Database:
             VALUES (?, ?, ?, ?, ?, ?)
             """,
             (letter, item, count, source, _dt.datetime.now().isoformat(timespec="seconds"), error),
+        )
+
+    def enrich_game(self, game_id: int, *, title_id: str = "", cover_url: str = "",
+                    release: str = "", min_fw: str = "", title: str | None = None) -> bool:
+        """Attach official metadata (CUSA id, cover) to one row.
+
+        When an official ``title`` is supplied it replaces the filename-derived
+        one, keeping the sort key and full-text index in sync.
+        """
+        row = self.get(game_id)
+        if row is None:
+            return False
+        if title:
+            cleaned = str(title).strip()
+            if cleaned and normalise(cleaned) != row["title_norm"]:
+                self.conn.execute(
+                    "UPDATE games SET title = ?, title_norm = ?, sort_key = ? WHERE id = ?",
+                    (cleaned, normalise(cleaned), sort_key(cleaned), game_id),
+                )
+                if self.fts_enabled:
+                    self._fts_write(game_id, normalise(cleaned), normalise(row["filename"]))
+        self.conn.execute(
+            "UPDATE games SET title_id = ?, cover_url = ?, release = ?, min_fw = ? WHERE id = ?",
+            (title_id, cover_url, release, min_fw, game_id),
+        )
+        return True
+
+    def rows_without_covers(self) -> list[sqlite3.Row]:
+        return list(
+            self.conn.execute(
+                "SELECT id, title, title_id, download_url FROM games "
+                "WHERE cover_url = '' OR cover_url IS NULL"
+            )
         )
 
     # -- reading -----------------------------------------------------------

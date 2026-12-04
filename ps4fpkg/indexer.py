@@ -10,6 +10,9 @@ Usage from the CLI::
 from __future__ import annotations
 
 import datetime as _dt
+import json
+import re
+import urllib.parse
 from typing import Callable
 
 from . import archive_client, constants, cookies
@@ -84,6 +87,76 @@ def scrape_letter(client: ArchiveClient, config: Config, letter: str,
 
     result.error = first_error or f"no packages found in {item}"
     return result
+
+
+def _clean_official_name(name: str) -> str:
+    """Drop trademark glyphs from archive.org's official game names."""
+    text = str(name or "")
+    for glyph in ("\u2122", "\u00ae", "\u00a9"):
+        text = text.replace(glyph, "")
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
+def enrich_catalog(config: Config, db: Database, client: ArchiveClient,
+                   log: ProgressFn | None = None,
+                   should_stop: Callable[[], bool] | None = None) -> int:
+    """Attach official titles, CUSA ids and cover URLs via the FPKGi GAMES.json.
+
+    That file maps each package's download URL to its metadata, so this is an
+    exact join - no fuzzy title matching. Returns the number of rows enriched.
+    """
+    log = log or (lambda _m: None)
+    url = str(config["fpkgi_url"])
+    log("covers: fetching official metadata (GAMES.json) ...")
+    try:
+        raw = client.get(url, accept="application/json")
+    except AuthRequired as exc:
+        log(f"covers: skipped - {exc}")
+        return 0
+    except ArchiveError as exc:
+        log(f"covers: skipped - {exc}")
+        return 0
+    try:
+        payload = json.loads(raw.decode("utf-8", "replace"))
+        table = payload.get("DATA") if isinstance(payload, dict) else payload
+        if not isinstance(table, dict):
+            raise ValueError("unexpected GAMES.json shape")
+    except (json.JSONDecodeError, ValueError) as exc:
+        log(f"covers: skipped - {exc}")
+        return 0
+
+    # Their URLs leave brackets unencoded; ours are %5B. Compare decoded forms.
+    by_url = {}
+    for key, entry in table.items():
+        if isinstance(entry, dict):
+            by_url[urllib.parse.unquote(str(key))] = entry
+
+    matched = 0
+    for row in db.conn.execute("SELECT id, download_url FROM games"):
+        if should_stop and should_stop():
+            break
+        entry = by_url.get(urllib.parse.unquote(str(row["download_url"])))
+        if not entry:
+            continue
+        title_id = str(entry.get("title_id") or "").strip().upper()
+        db.enrich_game(
+            row["id"],
+            title_id=title_id,
+            cover_url=cover_url_function(title_id, config) if title_id else "",
+            release=str(entry.get("release") or ""),
+            min_fw=str(entry.get("min_fw") or ""),
+            title=_clean_official_name(entry.get("name") or "") or None,
+        )
+        matched += 1
+    db.commit()
+    log(f"covers: matched {matched} of {db.count()} games (title id + cover)")
+    return matched
+
+
+def cover_url_function(title_id: str, config: Config) -> str:
+    from . import covers
+
+    return covers.cover_url(title_id, config)
 
 
 def build_index(
@@ -210,6 +283,13 @@ def build_index(
         )
 
     report.finished_at = _dt.datetime.now().isoformat(timespec="seconds")
+
+    # Attach official titles, CUSA ids and covers (one extra request).
+    try:
+        report.enriched = enrich_catalog(config, db, client, log=log, should_stop=should_stop)
+    except Exception as exc:  # noqa: BLE001 - covers are a bonus, never fatal
+        log(f"covers: skipped - {exc}")
+
     try:
         db.conn.execute(
             "INSERT OR REPLACE INTO meta(key, value) VALUES('last_full_build', ?)",

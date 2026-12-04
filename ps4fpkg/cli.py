@@ -23,13 +23,14 @@ from pathlib import Path
 
 from . import __version__, commands, cookies, search
 from . import constants
-from .archive_client import ArchiveError
+from .archive_client import ArchiveClient, ArchiveError
 from .config import Config
 from .database import Database
 from .indexer import build_index, probe_download
 from .utils import copy_to_clipboard, format_size, format_ts
 
-KNOWN_COMMANDS = ("build-index", "search", "link", "cookies", "gui", "config", "doctor")
+KNOWN_COMMANDS = ("build-index", "search", "link", "cookies", "gui", "config",
+                  "doctor", "enrich", "covers")
 
 
 # ---------------------------------------------------------------------------
@@ -289,6 +290,43 @@ def cmd_cookies(args, config: Config) -> int:
     return 1
 
 
+def cmd_enrich(args, config: Config) -> int:
+    """Attach official titles, CUSA ids and cover URLs without re-scraping."""
+    from . import cookies as cookie_store
+    from .indexer import enrich_catalog
+
+    db = Database(Path(args.db) if args.db else None)
+    client = ArchiveClient(
+        user_agent=config["user_agent"],
+        rate_limit=config.rate_limit(),
+        max_retries=int(config["max_retries"] or 3),
+        cookies=cookie_store.load_cookies_optional(),
+        log=lambda message: _out(message) if not args.quiet else None,
+    )
+    matched = enrich_catalog(config, db, client,
+                             log=lambda message: _out(message) if not args.quiet else None)
+    _out(f"{matched} of {db.count()} games now have covers and official titles")
+    return 0 if matched else 1
+
+
+def cmd_covers(args, config: Config) -> int:
+    """Inspect or clear the local cover cache."""
+    from . import covers
+
+    if args.clear:
+        _out(f"removed {covers.clear_cache()} cached covers from {covers.cache_dir()}")
+        return 0
+    db = Database(Path(args.db) if args.db else None)
+    missing = db.rows_without_covers()
+    _out(f"cover cache: {covers.cache_dir()}")
+    _out(f"games without a cover link: {len(missing)}")
+    if missing:
+        _err("run `ps4fpkg enrich` to link covers for these")
+        return 1
+    _out("every game has a cover link; images download on first view")
+    return 0
+
+
 def cmd_config(args, config: Config) -> int:
     if args.reset:
         config.reset()
@@ -444,6 +482,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_doctor = sub.add_parser("doctor", help="check the installation")
     p_doctor.set_defaults(func=cmd_doctor)
+
+    p_enrich = sub.add_parser("enrich", help="add official titles + cover links")
+    p_enrich.add_argument("--quiet", action="store_true")
+    p_enrich.set_defaults(func=cmd_enrich)
+
+    p_covers = sub.add_parser("covers", help="cover cache info")
+    p_covers.add_argument("--clear", action="store_true", help="delete cached images")
+    p_covers.set_defaults(func=cmd_covers)
 
     return parser
 
