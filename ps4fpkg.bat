@@ -1,8 +1,10 @@
 @echo off
-REM Convenience launcher: double-click for the window, or pass CLI args.
+REM Double-click to open the app window, or pass CLI args: ps4fpkg.bat limbo --copy
 cd /d "%~dp0"
 if "%~1"=="" (
-    start "" pythonw ps4fpkg.py gui
+    where pythonw >nul 2>nul && (start "" pythonw ps4fpkg.py gui & exit /b)
+    where pyw >nul 2>nul && (start "" pyw -3 ps4fpkg.py gui & exit /b)
+    python ps4fpkg.py gui
 ) else (
     python ps4fpkg.py %*
 )

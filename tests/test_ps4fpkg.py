@@ -1,7 +1,8 @@
 """Self-contained test suite (standard library only - no pip install needed).
 
-Run with::
+Run with either::
 
+    python -m unittest discover -s tests -v
     python tests/test_ps4fpkg.py
 """
 
@@ -10,6 +11,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import traceback
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -297,6 +299,187 @@ def cookie_dedup_keeps_all_distinct():
     lines = [ln for ln in rendered.splitlines() if ln and not ln.startswith("#")]
     assert len(lines) == 4, lines
     assert cookies.has_auth(cookies.parse_netscape(rendered))
+
+
+# ---------------------------------------------------------------------------
+# app window (local web server) and download-manager hand-off
+# ---------------------------------------------------------------------------
+
+class _TempData:
+    """Point the app's data/cookie paths at a temp folder for one test."""
+
+    def __init__(self, tmp: Path):
+        from ps4fpkg import constants
+
+        self.constants = constants
+        self.tmp = tmp
+        self.saved = (constants.DATA_DIR, constants.COOKIE_PATH)
+
+    def __enter__(self):
+        self.constants.DATA_DIR = self.tmp
+        self.constants.COOKIE_PATH = self.tmp / "cookies.txt"
+        return self
+
+    def __exit__(self, *exc):
+        self.constants.DATA_DIR, self.constants.COOKIE_PATH = self.saved
+
+
+def _http(port: int, path: str, *, token: str | None = None, body: dict | None = None,
+          host: str | None = None):
+    import http.client
+    import json as _json
+
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    headers = {"Host": host or f"127.0.0.1:{port}"}
+    if token:
+        headers["X-Token"] = token
+    payload = None
+    if body is not None:
+        payload = _json.dumps(body)
+        headers["Content-Type"] = "application/json"
+    conn.request("POST" if body is not None else "GET", path, body=payload, headers=headers)
+    response = conn.getresponse()
+    raw = response.read()
+    conn.close()
+    try:
+        data = _json.loads(raw.decode("utf-8")) if raw else {}
+    except ValueError:
+        data = {"_raw": raw}
+    return response.status, data
+
+
+@check
+def web_ui_server_api_and_security():
+    import threading
+
+    from ps4fpkg.config import Config
+    from ps4fpkg.webui import server as web
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        make_db(tmp).close()
+        with _TempData(tmp):
+            state = web.AppState(Config(tmp / "config.json"), tmp / "games.db")
+            srv = web.UIServer(state, 0)
+            thread = threading.Thread(target=srv.serve_forever, daemon=True)
+            thread.start()
+            port, token = state.port, state.token
+            try:
+                # the page itself loads without the token
+                status, data = _http(port, "/")
+                assert status == 200 and b"FPKG Catalog" in data["_raw"]
+                # API refuses calls without the per-launch token ...
+                assert _http(port, "/api/state")[0] == 403
+                assert _http(port, "/api/state", token="wrong")[0] == 403
+                # ... and requests for other host names (DNS rebinding)
+                assert _http(port, "/api/state", token=token, host="evil.example:80")[0] == 403
+                # ... and paths outside the static folder
+                assert _http(port, "/../server.py")[0] == 404
+
+                status, data = _http(port, "/api/state", token=token)
+                assert status == 200 and data["games"] == 5, data
+                assert data["cookie"]["logged_in"] is False
+
+                status, data = _http(port, "/api/search?q=limbo", token=token)
+                assert status == 200 and data["rows"][0]["title"] == "LIMBO", data
+                game_id = data["rows"][0]["id"]
+                status, data = _http(port, f"/api/game?id={game_id}", token=token)
+                assert status == 200 and "curl" in data["game"]["commands"]
+
+                status, data = _http(port, "/api/search?region=EU&sort=size", token=token)
+                assert [r["title"] for r in data["rows"]] == [
+                    "The Last of Us Remastered", "LEGO Batman 3 Beyond Gotham"]
+
+                # cookies without the archive.org login are refused, not saved
+                status, data = _http(port, "/api/cookies", token=token,
+                                     body={"text": "foo=bar; theme=dark"})
+                assert status == 400 and "login" in data["error"]
+                assert not (tmp / "cookies.txt").exists()
+                status, data = _http(port, "/api/cookies", token=token, body={
+                    "text": "logged-in-user=me%40example.com; logged-in-sig=abc123"})
+                assert status == 200 and data["cookie"]["logged_in"] is True, data
+
+                # only known pages can be opened from the UI
+                status, _ = _http(port, "/api/open", token=token,
+                                  body={"url": "https://evil.example/"})
+                assert status == 400
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                state.close()
+
+
+@check
+def jdownloader_click_n_load_request():
+    import threading
+    import urllib.parse
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from ps4fpkg import managers
+
+    received = {}
+
+    class FakeJD(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            body = b"jdownloader=true;\nvar version='1';" if self.path == "/jdcheck.js" else b""
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            received["path"] = self.path
+            received["form"] = urllib.parse.parse_qs(self.rfile.read(length).decode())
+            self.send_response(200)
+            self.send_header("Content-Length", "7")
+            self.end_headers()
+            self.wfile.write(b"success")
+
+    fake = HTTPServer(("127.0.0.1", 0), FakeJD)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    port = fake.server_address[1]
+    try:
+        assert managers.jdownloader_running(port)
+        urls = ["https://archive.org/download/x-l/A%20%5BUS%5D.pkg",
+                "https://archive.org/download/x-l/B.pkg"]
+        assert managers.send_to_jdownloader(urls, package="Two games", port=port) == 2
+        assert received["path"] == "/flash/add"
+        assert received["form"]["urls"][0].split("\r\n") == urls
+        assert received["form"]["package"] == ["Two games"]
+    finally:
+        fake.shutdown()
+        fake.server_close()
+    # nothing listening -> a clear error, not a crash
+    try:
+        managers.send_to_jdownloader(urls, port=port)
+    except managers.ManagerError:
+        pass
+    else:
+        raise AssertionError("expected ManagerError when JDownloader is closed")
+
+
+# ---------------------------------------------------------------------------
+# unittest bridge: every @check also runs under ``python -m unittest``
+# ---------------------------------------------------------------------------
+
+class Checks(unittest.TestCase):
+    """One test method per ``@check`` function."""
+
+
+def _as_test(func):
+    def test(self):
+        func()
+
+    test.__doc__ = func.__doc__
+    return test
+
+
+for _name, _func in CHECKS:
+    setattr(Checks, f"test_{_name}", _as_test(_func))
 
 
 # ---------------------------------------------------------------------------

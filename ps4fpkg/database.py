@@ -73,10 +73,16 @@ CREATE VIRTUAL TABLE IF NOT EXISTS games_fts USING fts5(
 class Database:
     """Thin wrapper around the SQLite catalog."""
 
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None, *, shared: bool = False):
+        """Open (and create/migrate) the catalog.
+
+        ``shared=True`` lets several threads use the connection; the caller must
+        serialise access (the web UI wraps every query in a lock).
+        """
         self.path = Path(path) if path is not None else constants.DB_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(self.path), timeout=30)
+        self.conn = sqlite3.connect(str(self.path), timeout=30,
+                                    check_same_thread=not shared)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA synchronous=NORMAL")

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ps4fpkg"
-version = "1.0.0"
-description = "Offline-searchable PS4 FPKG catalog with clipboard-ready download links"
+version = "1.1.0"
+description = "Offline-searchable PS4 FPKG catalog: covers, instant search, one-click send to JDownloader/FDM"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
@@ -16,3 +16,6 @@ ps4fpkg = "ps4fpkg.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["ps4fpkg*"]
+
+[tool.setuptools.package-data]
+"ps4fpkg.webui" = ["static/*"]

@@ -145,10 +145,16 @@ def atomic_write(path: Path, text: str, *, private: bool = False) -> None:
 # Clipboard
 # ---------------------------------------------------------------------------
 
-def copy_to_clipboard(text: str) -> bool:
-    """Put text on the OS clipboard. Returns True when it worked."""
+def copy_to_clipboard(text: str, *, use_tk: bool = True) -> bool:
+    """Put text on the OS clipboard. Returns True when it worked.
+
+    Pass ``use_tk=False`` from background threads: Tk must run on the main
+    thread (macOS crashes otherwise), so only the OS tools are used then.
+    """
     # 1. tkinter (bundled with CPython on Windows/macOS).
     try:
+        if not use_tk:
+            raise RuntimeError("tk disabled")
         import tkinter
 
         root = tkinter.Tk()
@@ -195,6 +201,36 @@ def copy_to_clipboard(text: str) -> bool:
     except Exception:  # noqa: BLE001
         pass
     return False
+
+
+def read_clipboard() -> str | None:
+    """Text currently on the OS clipboard, or None if it can't be read.
+
+    Uses OS tools only (safe from any thread).
+    """
+    try:
+        if os.name == "nt":
+            args = ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"]
+        elif sys.platform == "darwin":
+            args = ["pbpaste"]
+        else:
+            args = None
+            for tool, extra in (("wl-paste", ["--no-newline"]),
+                                ("xclip", ["-selection", "clipboard", "-o"]),
+                                ("xsel", ["--clipboard", "--output"])):
+                exe = shutil.which(tool)
+                if exe:
+                    args = [exe, *extra]
+                    break
+            if args is None:
+                return None
+        proc = subprocess.run(args, capture_output=True, timeout=10, check=False,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if proc.returncode != 0:
+            return None
+        return proc.stdout.decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def open_path(path: Path) -> bool:

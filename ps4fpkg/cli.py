@@ -38,7 +38,7 @@ KNOWN_COMMANDS = ("build-index", "search", "link", "cookies", "gui", "config",
 # ---------------------------------------------------------------------------
 
 def _out(text: str = "") -> None:
-    print(text)
+    print(text, flush=True)
 
 
 def _err(text: str) -> None:
@@ -392,6 +392,14 @@ def cmd_doctor(args, config: Config) -> int:
     check("logged-in cookies found", info["logged_in"],
           "" if info["logged_in"] else f"missing {', '.join(info['missing'])}")
 
+    from . import managers
+    from .webui import server as web
+
+    browser = web.find_app_browser()
+    _out(f"  [info] app window: {browser or 'no Chrome/Edge/Brave found - opens in your default browser'}")
+    _out(f"  [info] JDownloader: {'running' if managers.jdownloader_running() else 'not running'}"
+         f"  |  Free Download Manager: {'found' if managers.find_fdm() else 'not found'}")
+
     # Connectivity: retry a couple of times, DNS blips are common.
     reachable = False
     detail = ""
@@ -477,8 +485,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_config.add_argument("--reset", action="store_true")
     p_config.set_defaults(func=cmd_config)
 
-    p_gui = sub.add_parser("gui", help="open the desktop window")
-    p_gui.set_defaults(func=lambda args, config: _run_gui(config))
+    p_gui = sub.add_parser("gui", help="open the app window")
+    p_gui.add_argument("--classic", action="store_true",
+                       help="the original Tk window instead of the modern one")
+    p_gui.add_argument("--no-browser", action="store_true",
+                       help="don't open a window; print the address instead")
+    p_gui.add_argument("--port", type=int, default=0,
+                       help="fixed port for the local UI server (default: random)")
+    p_gui.set_defaults(func=lambda args, config: _run_gui(config, args))
 
     p_doctor = sub.add_parser("doctor", help="check the installation")
     p_doctor.set_defaults(func=cmd_doctor)
@@ -494,19 +508,32 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _run_gui(config: Config) -> int:
-    from . import app
+def _run_gui(config: Config, args=None) -> int:
+    if args is not None and getattr(args, "classic", False):
+        from . import app
 
-    try:
-        return app.run(config)
-    except RuntimeError as exc:
-        _err(str(exc))
-        _err("no display available - use 'ps4fpkg search NAME --copy' instead")
-        return 1
+        try:
+            return app.run(config)
+        except (RuntimeError, ImportError) as exc:
+            _err(str(exc))
+            _err("no display available - use 'ps4fpkg search NAME --copy' instead")
+            return 1
+
+    from .webui import server
+
+    return server.run(
+        config,
+        port=getattr(args, "port", 0) or 0,
+        open_browser=not getattr(args, "no_browser", False),
+        db_path=Path(args.db) if args is not None and getattr(args, "db", None) else None,
+        log=_out,
+    )
 
 
 def _normalise_argv(argv: list[str]) -> list[str]:
     """Treat ``ps4fpkg limbo --copy`` as ``ps4fpkg search limbo --copy``."""
+    # macOS used to pass a "-psn_..." process id when an app is opened from Finder.
+    argv = [arg for arg in argv if not arg.startswith("-psn_")]
     if not argv:
         return ["gui"]
     if argv[0] in KNOWN_COMMANDS or argv[0].startswith("-"):
@@ -566,7 +593,17 @@ def _maybe_ask_for_cookie(args) -> None:
         _err("cookie saved, but the archive.org login markers were not found in it.\n")
 
 
+def _ensure_streams() -> None:
+    """A windowed (no console) build has no stdout/stderr; give it a sink."""
+    import os
+
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_streams()
     argv = _normalise_argv(list(sys.argv[1:] if argv is None else argv))
     parser = build_parser()
     args = parser.parse_args(argv)

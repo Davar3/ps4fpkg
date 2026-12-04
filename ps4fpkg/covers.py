@@ -12,6 +12,7 @@ browsing stays instant and the tool still works offline after the first view.
 from __future__ import annotations
 
 import os
+import threading
 import re
 from pathlib import Path
 
@@ -35,8 +36,10 @@ def cache_dir() -> Path:
     return path
 
 
-def local_path(title_id: str) -> Path:
-    """Where the PNG for *title_id* is (or will be) cached."""
+def local_path(title_id: str, *, thumb: bool = False) -> Path:
+    """Where the cover (PNG) or thumbnail (JPEG) for *title_id* is cached."""
+    if thumb:
+        return cache_dir() / f"{title_id.upper()}_thumb.jpg"
     return cache_dir() / f"{title_id.upper()}.png"
 
 
@@ -61,7 +64,7 @@ def cover_url(title_id: str, config=None) -> str:
 
 
 def thumbnail_url(title_id: str, config=None) -> str:
-    """Smaller JPEG thumb (not used by the UI: Tk cannot decode JPEG)."""
+    """Smaller JPEG thumb: the web UI's grid uses it (the classic Tk window can't decode JPEG)."""
     template = (config or {}).get("cover_thumb_url") if config is not None else None
     if not template:
         template = constants.DEFAULT_COVER_THUMB_URL
@@ -73,28 +76,28 @@ def thumbnail_url(title_id: str, config=None) -> str:
 # ---------------------------------------------------------------------------
 
 def fetch(title_id: str, config=None, *, force: bool = False,
-          client: ArchiveClient | None = None) -> Path | None:
-    """Download a cover into the cache. Returns the path, or None on failure.
+          client: ArchiveClient | None = None, thumb: bool = False) -> Path | None:
+    """Download a cover (or its small JPEG thumbnail) into the cache.
 
-    Never raises for ordinary network problems: a missing cover must not break
-    a search.
+    Returns the path, or None on failure. Never raises for ordinary network
+    problems: a missing cover must not break a search.
     """
-    if not title_id or not _TITLE_ID_RE.search(title_id):
+    if not title_id or not _TITLE_ID_RE.fullmatch(title_id.strip()):
         return None
-    path = local_path(title_id)
+    path = local_path(title_id, thumb=thumb)
     if path.exists() and not force:
         return path if path.stat().st_size > 0 else None
 
     client = client or ArchiveClient(rate_limit=0.0, max_retries=2,
                                      cookies=[])
-    url = cover_url(title_id, config)
+    url = thumbnail_url(title_id, config) if thumb else cover_url(title_id, config)
     try:
         data = client.get(url, allow_404=True)
     except ArchiveError:
         return None
     if not data or len(data) < 100:
         return None
-    tmp = path.with_name(path.name + ".part")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.part")
     try:
         tmp.write_bytes(data)
         os.replace(tmp, path)
@@ -110,7 +113,7 @@ def fetch(title_id: str, config=None, *, force: bool = False,
 def clear_cache() -> int:
     """Delete every cached cover. Returns how many files were removed."""
     removed = 0
-    for path in cache_dir().glob("*.png"):
+    for path in [*cache_dir().glob("*.png"), *cache_dir().glob("*_thumb.jpg")]:
         try:
             path.unlink()
             removed += 1
