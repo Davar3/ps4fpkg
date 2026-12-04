@@ -29,7 +29,7 @@ from .database import Database
 from .indexer import build_index, probe_download
 from .utils import copy_to_clipboard, format_size, format_ts
 
-KNOWN_COMMANDS = ("build-index", "search", "link", "cookies", "gui", "config",
+KNOWN_COMMANDS = ("build-index", "search", "link", "cookies", "gui", "config", "shortcut",
                   "doctor", "enrich", "covers")
 
 
@@ -362,6 +362,49 @@ def cmd_config(args, config: Config) -> int:
     return 0
 
 
+_SHORTCUT_PS = r"""
+$shell = New-Object -ComObject WScript.Shell
+foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+  $link = $shell.CreateShortcut((Join-Path $dir 'FPKG Catalog.lnk'))
+  $link.TargetPath = $env:FPKG_TARGET
+  $link.Arguments = $env:FPKG_ARGS
+  $link.WorkingDirectory = $env:FPKG_DIR
+  $link.IconLocation = $env:FPKG_ICON
+  $link.Description = 'FPKG Catalog'
+  $link.Save()
+  Join-Path $dir 'FPKG Catalog.lnk'
+}
+"""
+
+
+def cmd_shortcut(args, config: Config) -> int:
+    """Add "FPKG Catalog" to the Windows Desktop and Start menu."""
+    import os
+    import subprocess
+
+    if os.name != "nt":
+        _err("shortcuts are made on Windows only. On macOS double-click 'FPKG Catalog.command'.")
+        return 1
+    if getattr(sys, "frozen", False):  # the packaged .exe
+        target, arguments, folder = Path(sys.executable), "", Path(sys.executable).parent
+        icon = f"{sys.executable},0"
+    else:
+        folder = Path(__file__).resolve().parents[1]
+        pythonw = Path(sys.executable).with_name("pythonw.exe")
+        target = pythonw if pythonw.exists() else Path(sys.executable)
+        arguments = f'"{folder / "ps4fpkg.py"}" gui'
+        icon = str(folder / "assets" / "icon.ico")
+    env = {**os.environ, "FPKG_TARGET": str(target), "FPKG_ARGS": arguments,
+           "FPKG_DIR": str(folder), "FPKG_ICON": icon}
+    result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _SHORTCUT_PS],
+                            env=env, capture_output=True, text=True, timeout=60, check=False)
+    if result.returncode != 0:
+        _err(f"could not create the shortcuts: {result.stderr.strip()}")
+        return 1
+    _out("Added FPKG Catalog to your Desktop and Start menu.")
+    return 0
+
+
 def cmd_doctor(args, config: Config) -> int:
     problems = 0
 
@@ -491,6 +534,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_gui.add_argument("--port", type=int, default=0,
                        help="fixed port for the local UI server (default: random)")
     p_gui.set_defaults(func=lambda args, config: _run_gui(config, args))
+
+    p_shortcut = sub.add_parser("shortcut", help="add FPKG Catalog to the Desktop and Start menu (Windows)")
+    p_shortcut.set_defaults(func=cmd_shortcut)
 
     p_doctor = sub.add_parser("doctor", help="check the installation")
     p_doctor.set_defaults(func=cmd_doctor)

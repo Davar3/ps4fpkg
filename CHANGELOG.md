@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0
+
+- **The 1.1.0 setup guide and Settings are back.** People found them clearer.
+  The guide has four steps (Welcome, Catalog, archive.org login, Download
+  manager) with explanations, links, a paste box and a live check. Settings has
+  four tabs: cookie, catalog, download managers, shortcuts. The main screen
+  stays minimal.
+- Settings can again test the cookie, copy it for JDownloader/FDM, remove it,
+  do a full rebuild with a live log, stop a build and open the data folder.
+- **Clearer launchers:** `FPKG Catalog.bat` (Windows) and `FPKG Catalog.command`
+  (macOS) replace `ps4fpkg.bat` / `ps4fpkg.command`. Missing Python now shows a
+  message instead of nothing.
+- **New `ps4fpkg shortcut`:** adds an FPKG Catalog icon to the Windows Desktop
+  and Start menu.
+- **App icon:** `assets/icon.ico` / `icon.png`, also used by the downloadable apps.
+- Dialogs no longer animate in (animations stalled in background windows).
+
 ## 1.2.0
 
 Simplified everything.

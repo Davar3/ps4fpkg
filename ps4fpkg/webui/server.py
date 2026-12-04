@@ -39,6 +39,8 @@ PAGE_SIZE = 60
 #: Pages the UI may open in the user's normal browser. Nothing else can be opened.
 LINKS = {
     "archive-login": "https://archive.org/account/login",
+    "archive-signup": "https://archive.org/account/signup",
+    "jdownloader": "https://jdownloader.org/jdownloader2",
     "cookie-editor-chrome": "https://chromewebstore.google.com/detail/cookie-editor/hlkenndednhfkekhgcdicdfddnkalmdm",
     "cookie-editor-edge": "https://microsoftedge.microsoft.com/addons/detail/cookieeditor/neaplmfkghagebokkhpjpoebhdledlfi",
     "cookie-editor-firefox": "https://addons.mozilla.org/firefox/addon/cookie-editor/",
@@ -71,7 +73,7 @@ class App:
         self.token = secrets.token_urlsafe(24)
         self.port = 0
         self.cover_slots = threading.BoundedSemaphore(6)
-        self.build = {"running": False, "error": None}
+        self.build = {"running": False, "error": None, "summary": None, "lines": [], "stop": False}
         self.last_seen = time.monotonic()
         self.seen = False
         self.bye_at: float | None = None
@@ -106,13 +108,17 @@ def get_state(app: App, _data) -> dict:
     def read(db: Database) -> dict:
         regions = [r[0] for r in db.conn.execute(
             "SELECT region FROM games WHERE region != '' GROUP BY region ORDER BY COUNT(*) DESC")]
-        return {"games": db.count(), "size": db.total_size(),
+        covers_n = db.conn.execute("SELECT COUNT(*) FROM games WHERE title_id != ''").fetchone()[0]
+        return {"games": db.count(), "size": db.total_size(), "with_covers": covers_n,
                 "updated": db.last_built(), "regions": regions}
 
+    jar = cookies.status()
     return {
         **app.query(read),
         "version": __version__,
-        "connected": cookies.status()["logged_in"],
+        "platform": sys.platform,
+        "data_dir": str(constants.DATA_DIR),
+        "cookie": {"logged_in": jar["logged_in"], "count": jar["count"], "missing": jar["missing"]},
         "managers": managers.available(),
         "building": app.build["running"],
     }
@@ -156,13 +162,42 @@ def post_cookies(app: App, data: dict) -> dict:
         # Never replace a working login with cookies that can't download.
         raise ApiError("No archive.org login in that export. Sign in first, then export again.")
     cookies.save_cookies(jar)
+    return {"verified": _verify_cookie(app)}
+
+
+def _verify_cookie(app: App) -> bool:
+    """HEAD one real download with the saved cookie. False if there's nothing to test yet."""
     sample = app.query(lambda db: db.conn.execute(
         "SELECT item, filename FROM games ORDER BY RANDOM() LIMIT 1").fetchone())
-    if sample is not None:
-        status = probe_download(app.config, sample["item"], sample["filename"])
-        if status in (401, 403):
-            raise ApiError("archive.org rejected it. Sign in again and export a fresh one.")
-    return {"connected": True}
+    if sample is None:
+        return False
+    status = probe_download(app.config, sample["item"], sample["filename"])
+    if status in (401, 403):
+        raise ApiError("archive.org rejected the cookie. It has probably expired. "
+                       "Sign in again and export a fresh one.")
+    if status != 200:
+        raise ApiError(f"archive.org answered HTTP {status}. Try again in a minute.", 502)
+    return True
+
+
+def post_cookies_test(app: App, _data) -> dict:
+    if not cookies.status()["logged_in"]:
+        raise ApiError("No archive.org login saved yet.")
+    if not _verify_cookie(app):
+        raise ApiError("Build the catalog first.")
+    return {}
+
+
+def post_cookies_clear(_app: App, _data) -> dict:
+    cookies.clear()
+    return {}
+
+
+def get_cookie_header(_app: App, _data) -> dict:
+    jar = cookies.load_cookies_optional()
+    if not jar:
+        raise ApiError("No cookie saved yet.", 404)
+    return {"header": "; ".join(f"{k}={v}" for k, v in cookies.cookie_dict(jar).items())}
 
 
 def get_clipboard(_app: App, _data) -> dict:
@@ -173,17 +208,25 @@ def get_clipboard(_app: App, _data) -> dict:
 
 
 def post_open(_app: App, data: dict) -> dict:
-    url = LINKS.get(str(data.get("link")))
+    link = str(data.get("link"))
+    if link == "data-dir":
+        from ..utils import open_path
+
+        open_path(constants.DATA_DIR)
+        return {}
+    url = LINKS.get(link)
     if not url:
         raise ApiError("Unknown link")
     webbrowser.open(url)
     return {}
 
 
-def post_build(app: App, _data) -> dict:
-    if app.build["running"]:
+def post_build(app: App, data: dict) -> dict:
+    """Start updating the catalog (``force`` re-reads every letter)."""
+    job = app.build
+    if job["running"]:
         return {}
-    app.build.update(running=True, error=None)
+    job.update(running=True, error=None, summary=None, lines=[], stop=False)
 
     def work() -> None:
         db = Database(app.db_path)
@@ -193,20 +236,36 @@ def post_build(app: App, _data) -> dict:
                 rate_limit=app.config.rate_limit(),
                 max_retries=int(app.config["max_retries"] or 3),
                 cookies=cookies.load_cookies_optional(),
+                log=job["lines"].append,
             )
-            build_index(config=app.config, db=db, client=client)
+            report = build_index(config=app.config, db=db, client=client, force=bool(data.get("force")),
+                                 log=job["lines"].append, should_stop=lambda: job["stop"])
+            job["summary"] = report.summary()
         except Exception as exc:  # noqa: BLE001 - shown to the user
-            app.build["error"] = str(exc)
+            job["error"] = str(exc)
         finally:
             db.close()
-            app.build["running"] = False
+            job["running"] = False
 
     threading.Thread(target=work, name="ps4fpkg-build", daemon=True).start()
     return {}
 
 
-def get_build(app: App, _data) -> dict:
-    return dict(app.build)
+def get_build(app: App, data: dict) -> dict:
+    """Build status plus the log lines after ``since``."""
+    job = app.build
+    try:
+        since = max(0, int(data.get("since") or 0))
+    except ValueError:
+        since = 0
+    lines = job["lines"][since:]
+    return {"running": job["running"], "error": job["error"], "summary": job["summary"],
+            "lines": lines, "next": since + len(lines)}
+
+
+def post_build_stop(app: App, _data) -> dict:
+    app.build["stop"] = True
+    return {}
 
 
 def post_ping(_app: App, _data) -> dict:
@@ -218,9 +277,13 @@ ROUTES = {
     ("GET", "/api/search"): get_search,
     ("GET", "/api/build"): get_build,
     ("GET", "/api/clipboard"): get_clipboard,
+    ("GET", "/api/cookie-header"): get_cookie_header,
     ("POST", "/api/build"): post_build,
+    ("POST", "/api/build/stop"): post_build_stop,
     ("POST", "/api/download"): post_download,
     ("POST", "/api/cookies"): post_cookies,
+    ("POST", "/api/cookies/test"): post_cookies_test,
+    ("POST", "/api/cookies/clear"): post_cookies_clear,
     ("POST", "/api/open"): post_open,
     ("POST", "/api/ping"): post_ping,
 }

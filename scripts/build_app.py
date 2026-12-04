@@ -42,8 +42,11 @@ def main() -> int:
         "--specpath", str(ROOT / "build"),
         "--hidden-import", "ps4fpkg.webui.server",
     ]
+    if sys.platform == "win32":
+        args += ["--icon", str(ROOT / "assets" / "icon.ico")]
     if sys.platform == "darwin":
-        args += ["--osx-bundle-identifier", "io.github.ps4fpkg"]
+        args += ["--osx-bundle-identifier", "io.github.ps4fpkg",
+                 "--icon", str(ROOT / "assets" / "icon.png")]  # converted with Pillow
     else:
         args.append("--onefile")
     pyinstaller.run(args)

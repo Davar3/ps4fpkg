@@ -376,7 +376,7 @@ def web_ui_server_api_and_security():
                 assert _http(port, "/../server.py")[0] == 404
 
                 status, data = _http(port, "/api/state", token=token)
-                assert status == 200 and data["games"] == 5 and data["connected"] is False, data
+                assert status == 200 and data["games"] == 5 and data["cookie"]["logged_in"] is False, data
 
                 status, data = _http(port, "/api/search?q=limbo", token=token)
                 assert status == 200 and data["games"][0]["title"] == "LIMBO", data
@@ -391,6 +391,11 @@ def web_ui_server_api_and_security():
                                      body={"text": "foo=bar; theme=dark"})
                 assert status == 400 and "login" in data["error"], data
                 assert not (tmp / "cookies.txt").exists()
+
+                # nothing to copy until a cookie is saved; build status has a log cursor
+                assert _http(port, "/api/cookie-header", token=token)[0] == 404
+                status, data = _http(port, "/api/build?since=0", token=token)
+                assert status == 200 and data["running"] is False and data["next"] == 0, data
 
                 # only known pages can be opened from the UI
                 assert _http(port, "/api/open", token=token, body={"link": "https://evil.example/"})[0] == 400

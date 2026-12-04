@@ -26,14 +26,21 @@ cd ps4fpkg
 python ps4fpkg.py
 ```
 
-Or double-click `ps4fpkg.bat` (Windows) / `ps4fpkg.command` (macOS), or run
-`./ps4fpkg.sh` (Linux). `pip install .` adds a `ps4fpkg` command.
+Then open it the easy way:
+
+| System | Open it |
+| --- | --- |
+| Windows | double-click **`FPKG Catalog.bat`**, or run `python ps4fpkg.py shortcut` once to get an **FPKG Catalog** icon on your Desktop and in the Start menu |
+| macOS | double-click **`FPKG Catalog.command`** (the first time: right-click → Open) |
+| Linux | `./ps4fpkg.sh` |
+
+`pip install .` adds a `ps4fpkg` command.
 
 ## Use
 
-The first launch builds the catalog (about a minute) and asks you to connect
-archive.org. The collection is members-only, so downloads need your login
-cookie:
+The first launch opens a setup guide: **Welcome → Catalog → archive.org login →
+Download manager**. The catalog builds by itself (about a minute). The collection
+is members-only, so downloads need your archive.org login cookie. The guide walks you through it:
 
 1. Sign in to archive.org.
 2. Install the free Cookie-Editor extension
@@ -41,7 +48,7 @@ cookie:
    [Edge](https://microsoftedge.microsoft.com/addons/detail/cookieeditor/neaplmfkghagebokkhpjpoebhdledlfi) ·
    [Firefox](https://addons.mozilla.org/firefox/addon/cookie-editor/)).
 3. On archive.org: Cookie-Editor → **Export** → **JSON**.
-4. In the app: **Paste**. It checks the cookie with archive.org right away.
+4. In the app: **Paste from clipboard**. It checks the cookie with archive.org right away.
 
 Then type to search. **Enter** or double-click downloads.
 
@@ -55,8 +62,10 @@ Then type to search. **Enter** or double-click downloads.
 | `Esc` | clear selection, then search |
 | `,` | settings |
 
-**Settings** has three things: the archive.org connection, where downloads go
-(JDownloader, FDM or Copy link), and **Update** for the catalog.
+**Settings** (top-right button) has four tabs: **archive.org cookie** (status,
+paste/replace, test, copy for your download manager), **Catalog** (stats,
+update, full rebuild), **Download managers** (what's detected and where
+**Download** sends games), and **Shortcuts & about**.
 
 **Download managers** need your archive.org login too. In JDownloader: Settings →
 Account Manager → Add → archive.org. JDownloader receives links through
@@ -89,11 +98,11 @@ Reconnect in Settings.
 
 | Problem | Fix |
 | --- | --- |
-| `401` when downloading | Settings → Reconnect |
+| `401` when downloading | Settings → archive.org cookie → paste a fresh export |
 | "JDownloader isn't answering" | start JDownloader 2 |
 | Opens as a browser tab | install Chrome or Edge for a separate app window |
 | Over SSH / headless | `ps4fpkg gui --no-browser`, or `ps4fpkg search NAME --copy` |
-| Some letters failed to build | rate-limited. Run Update again, it resumes. |
+| Some letters failed to build | rate-limited. Settings → Catalog → Update catalog. It resumes. |
 
 ## Development
 

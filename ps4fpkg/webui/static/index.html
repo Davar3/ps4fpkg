@@ -32,43 +32,244 @@
     </aside>
   </div>
 
-  <dialog id="settings" aria-label="Settings">
-    <div class="row">
-      <span>archive.org</span>
-      <span id="connState"></span>
-      <button id="openConnect">Connect</button>
-    </div>
-    <div class="row">
-      <span>Download with</span>
-      <div id="via" class="seg">
-        <button data-via="jdownloader">JDownloader</button>
-        <button data-via="fdm">FDM</button>
-        <button data-via="copy">Copy link</button>
+  <dialog id="settings" class="modal" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="settingsTitle">Settings</h2>
+        <button class="icon-btn ghost" data-close aria-label="Close settings">
+          <svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
       </div>
-    </div>
-    <div class="row">
-      <span>Catalog</span>
-      <span id="catalogState"></span>
-      <button id="update">Update</button>
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="account" class="on">archive.org cookie</button>
+        <button role="tab" data-tab="catalog">Catalog</button>
+        <button role="tab" data-tab="downloads">Download managers</button>
+        <button role="tab" data-tab="about">Shortcuts &amp; about</button>
+      </nav>
+
+      <section class="tab-panel" data-panel="account">
+        <div class="status-card" id="cookieCard"></div>
+        <ol class="steps">
+          <li>Sign in at <a href="#" data-open="archive-login">archive.org</a> in your browser.</li>
+          <li>Open the <b>Cookie-Editor</b> extension on any archive.org page → <b>Export</b> → <b>JSON</b>.</li>
+          <li>Paste it below (a <code>cookies.txt</code> file or a <code>Cookie:</code> header also works).</li>
+        </ol>
+        <textarea id="cookieText" rows="6" spellcheck="false" placeholder='[{"name": "logged-in-user", ...}]'></textarea>
+        <div class="row">
+          <button class="btn btn-primary" id="cookieSave">Save cookie</button>
+          <label class="btn">Load file…<input type="file" id="cookieFile" accept=".json,.txt,text/plain,application/json" hidden></label>
+          <span class="grow"></span>
+          <button class="btn" id="cookieTest">Test it</button>
+          <button class="btn" id="cookieHeader" title="For JDownloader / FDM cookie settings">Copy for download manager</button>
+          <button class="btn danger ghost" id="cookieClear">Remove</button>
+        </div>
+        <p class="hint">Stored only on this computer, readable by your user account only. It's sent to archive.org and nowhere else.
+          Need the walkthrough? <a href="#" id="rerunSetup">Open the setup guide</a>.</p>
+      </section>
+
+      <section class="tab-panel" data-panel="catalog" hidden>
+        <div class="stats" id="catalogStats"></div>
+        <div class="row">
+          <button class="btn btn-primary" id="buildBtn">Update catalog</button>
+          <button class="btn" id="rebuildBtn" title="Re-download every letter">Full rebuild</button>
+          <button class="btn ghost" id="stopBtn" hidden>Stop</button>
+          <span class="grow"></span>
+          <button class="btn ghost" id="openData">Open data folder</button>
+        </div>
+        <div class="progress" id="buildProgress" hidden><div class="bar"></div></div>
+        <pre class="log" id="buildLog" hidden></pre>
+      </section>
+
+      <section class="tab-panel" data-panel="downloads" hidden>
+        <div class="mgr" id="mgrJd"></div>
+        <div class="mgr" id="mgrFdm"></div>
+        <p class="hint">Your download manager also needs your archive.org login. In JDownloader add an archive.org
+          account (Settings → Account Manager), or paste the cookie from <b>Copy for download manager</b>
+          into its cookie settings.</p>
+        <label class="setting">
+          <span><b>Download</b> button and <b>Enter</b> send games to</span>
+          <select id="viaSelect">
+            <option value="jdownloader">JDownloader</option>
+            <option value="fdm">Free Download Manager</option>
+            <option value="copy">Copy the link</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="tab-panel" data-panel="about" hidden>
+        <div class="shortcuts">
+          <div><kbd>/</kbd> or <kbd>Ctrl</kbd><kbd>K</kbd><span>Search</span></div>
+          <div><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd><span>Move between games</span></div>
+          <div><kbd>Enter</kbd><span>Download (see Download managers)</span></div>
+          <div><kbd>Double-click</kbd><span>Download</span></div>
+          <div><kbd>Space</kbd><span>Select for batch</span></div>
+          <div><kbd>Ctrl</kbd>/<kbd>Shift</kbd><kbd>Click</kbd><span>Select several</span></div>
+          <div><kbd>Ctrl</kbd><kbd>A</kbd><span>Select all loaded</span></div>
+          <div><kbd>Esc</kbd><span>Clear selection, then search</span></div>
+          <div><kbd>,</kbd><span>Settings</span></div>
+        </div>
+        <p class="hint" id="aboutText"></p>
+        <p class="hint">This app only indexes archive.org's public file lists and builds links to files hosted there.
+          It doesn't host or distribute anything. Only download what you're legally entitled to.</p>
+      </section>
     </div>
   </dialog>
 
-  <dialog id="connect" aria-labelledby="connectTitle">
-    <h2 id="connectTitle">Connect archive.org</h2>
-    <ol>
-      <li><span>Sign in to archive.org</span><button data-link="archive-login">Open</button></li>
-      <li><span>Add Cookie-Editor</span>
-        <span class="group">
-          <button data-link="cookie-editor-chrome">Chrome</button>
-          <button data-link="cookie-editor-edge">Edge</button>
-          <button data-link="cookie-editor-firefox">Firefox</button>
-        </span></li>
-      <li><span>On archive.org, Cookie-Editor → Export → JSON</span></li>
-      <li><span>Paste it here</span><button id="paste" class="primary">Paste</button></li>
-    </ol>
-    <p id="connectError" class="error" role="alert" hidden></p>
-    <button id="later" class="quiet">Later</button>
+  <!-- ───────────── first-run setup ───────────── -->
+  <dialog id="onboard" class="modal onboard" aria-labelledby="obTitle">
+    <div class="modal-card">
+      <div class="ob-top">
+        <ol class="ob-steps" id="obSteps">
+          <li data-step="welcome">Welcome</li>
+          <li data-step="catalog">Catalog</li>
+          <li data-step="cookie">archive.org login</li>
+          <li data-step="manager">Download manager</li>
+        </ol>
+        <button class="icon-btn ghost" id="obClose" title="Close setup" aria-label="Close setup">
+          <svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <!-- 1. welcome -->
+      <section class="ob-panel" data-panel="welcome">
+        <img src="icon.svg" alt="" width="56" height="56" class="ob-logo">
+        <h2 id="obTitle">Welcome to FPKG Catalog</h2>
+        <p class="ob-lead">Find any game in the archive.org PS4 collection in a second, then send it straight to your download manager.</p>
+        <div class="ob-features">
+          <div><b>Instant search</b><span>Searches a copy of the catalog saved on your computer, with covers.</span></div>
+          <div><b>One click to download</b><span>Sends links straight to JDownloader or Free Download Manager.</span></div>
+          <div><b>Private</b><span>Everything stays on your computer. Your login only goes to archive.org.</span></div>
+        </div>
+        <p class="ob-muted">Setup takes about 2 minutes. You only do it once.</p>
+        <div class="ob-nav"><span class="grow"></span><button class="btn btn-primary" data-ob-next>Let’s set it up</button></div>
+      </section>
+
+      <!-- 2. catalog -->
+      <section class="ob-panel" data-panel="catalog" hidden>
+        <h2>Build your catalog</h2>
+        <p class="ob-lead">The app reads archive.org’s public list of games once (about a minute). After that, searching works offline and instantly.</p>
+        <div class="status-card" id="obCatalogCard"></div>
+        <div class="progress" id="obBuildProgress" hidden><div class="bar"></div></div>
+        <pre class="log" id="obBuildLog" hidden></pre>
+        <div class="ob-nav">
+          <button class="btn ghost" data-ob-back>Back</button>
+          <span class="grow"></span>
+          <button class="btn" id="obBuild">Build catalog</button>
+          <button class="btn btn-primary" data-ob-next id="obCatalogNext">Next</button>
+        </div>
+      </section>
+
+      <!-- 3. cookie -->
+      <section class="ob-panel" data-panel="cookie" hidden>
+        <h2>Connect your archive.org account</h2>
+        <div class="ob-result ok ob-already" id="obCookieAlready" hidden></div>
+        <p class="ob-lead">These games are in a <b>members-only</b> archive.org collection, so downloads need proof that you’re signed in. That proof is a <b>cookie</b>, a small login pass your browser already has. You copy it once and paste it here.</p>
+
+        <div class="ob-task" data-task="account">
+          <span class="ob-num">1</span>
+          <div class="ob-task-body">
+            <b>Sign in to archive.org</b>
+            <span>Use your normal browser. No account? Creating one is free.</span>
+            <div class="ob-task-actions">
+              <button class="btn btn-sm" data-open="archive-login">Open archive.org sign-in</button>
+              <button class="btn btn-sm ghost" data-open="archive-signup">Create a free account</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-task" data-task="extension">
+          <span class="ob-num">2</span>
+          <div class="ob-task-body">
+            <b>Install the free “Cookie-Editor” extension</b>
+            <span>It’s the easiest way to copy your login cookie. Pick your browser:</span>
+            <div class="ob-task-actions">
+              <button class="btn btn-sm" data-open="cookie-editor-chrome">Chrome / Brave</button>
+              <button class="btn btn-sm" data-open="cookie-editor-edge">Edge</button>
+              <button class="btn btn-sm" data-open="cookie-editor-firefox">Firefox</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-task" data-task="export">
+          <span class="ob-num">3</span>
+          <div class="ob-task-body">
+            <b>Export your cookies</b>
+            <span>On any <b>archive.org</b> page, click the Cookie-Editor icon (top-right of the browser, maybe under the puzzle-piece icon) → <b>Export</b> → <b>JSON</b>. They’re now copied.</span>
+            <div class="ob-mock" aria-hidden="true">
+              <div class="ob-mock-bar"><span></span><span></span><span></span><em>archive.org</em><i class="ob-mock-ext">🍪</i></div>
+              <div class="ob-mock-pop"><div>logged-in-sig</div><div>logged-in-user</div><div class="ob-mock-foot"><b>Export ▾</b><span>JSON ✓</span></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-task" data-task="paste">
+          <span class="ob-num">4</span>
+          <div class="ob-task-body">
+            <b>Paste them here</b>
+            <span>Click <b>Paste from clipboard</b>, or click in the box and press <kbd>Ctrl</kbd><kbd>V</kbd> (<kbd>⌘</kbd><kbd>V</kbd> on Mac). The app saves and checks it automatically.</span>
+            <div class="ob-paste">
+              <textarea id="obCookieText" rows="4" spellcheck="false" placeholder="Paste the exported cookies here"></textarea>
+              <div class="ob-task-actions">
+                <button class="btn btn-primary btn-sm" id="obPaste">Paste from clipboard</button>
+                <button class="btn btn-sm" id="obSaveCookie">Save</button>
+                <label class="btn btn-sm ghost">Load a file…<input type="file" id="obCookieFile" accept=".json,.txt,text/plain,application/json" hidden></label>
+              </div>
+            </div>
+            <div class="ob-result" id="obCookieResult" hidden></div>
+          </div>
+        </div>
+
+        <details class="ob-faq">
+          <summary>Is this safe? What exactly is stored?</summary>
+          <p>The cookie is saved only on this computer, in a file only your user account can read. The app sends it only to archive.org, to check that downloads work. It’s like a password for your archive.org session, so don’t share it. Sessions expire after a while. If downloads stop working, repeat steps 3 and 4.</p>
+        </details>
+        <details class="ob-faq">
+          <summary>Other ways to get the cookie</summary>
+          <p>Any of these formats work: Cookie-Editor’s JSON export, a Netscape <code>cookies.txt</code> file (from extensions like “Get cookies.txt LOCALLY”), or the <code>Cookie:</code> header copied from your browser’s developer tools (F12 → Network → any archive.org request).</p>
+        </details>
+
+        <div class="ob-nav">
+          <button class="btn ghost" data-ob-back>Back</button>
+          <span class="grow"></span>
+          <button class="btn ghost" id="obSkipCookie">Skip for now</button>
+          <button class="btn btn-primary" data-ob-next id="obCookieNext" disabled>Next</button>
+        </div>
+      </section>
+
+      <!-- 4. download manager -->
+      <section class="ob-panel" data-panel="manager" hidden>
+        <h2>Connect your download manager</h2>
+        <p class="ob-lead">The app hands links to your download manager, which then does the actual download. It needs your archive.org login too.</p>
+        <div class="mgr" id="obJd"></div>
+        <div class="ob-task">
+          <span class="ob-num">✓</span>
+          <div class="ob-task-body">
+            <b>Give JDownloader your archive.org login (once)</b>
+            <span>In JDownloader: <b>Settings → Account Manager → Add</b>, pick <b>archive.org</b> and sign in. Some JDownloader versions ask for a cookie instead of a password. Use the button below and paste it there.</span>
+            <div class="ob-task-actions">
+              <button class="btn btn-sm" id="obCopyCookie">Copy cookie for JDownloader / FDM</button>
+              <button class="btn btn-sm ghost" data-open="jdownloader">Get JDownloader 2</button>
+            </div>
+          </div>
+        </div>
+        <div class="mgr" id="obFdm"></div>
+        <label class="setting">
+          <span>Send games to</span>
+          <select id="obVia">
+            <option value="jdownloader">JDownloader</option>
+            <option value="fdm">Free Download Manager</option>
+            <option value="copy">Copy the link</option>
+          </select>
+        </label>
+        <div class="ob-nav">
+          <button class="btn ghost" data-ob-back>Back</button>
+          <span class="grow"></span>
+          <button class="btn btn-primary" id="obFinish">Start searching</button>
+        </div>
+      </section>
+    </div>
   </dialog>
+
 
   <div id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>

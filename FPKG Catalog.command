@@ -1,6 +1,6 @@
 #!/bin/sh
-# macOS: double-click this file in Finder to open the app window.
-# Linux/macOS terminal: ./ps4fpkg.command [command ...]  (e.g. ./ps4fpkg.command limbo --copy)
+# macOS: double-click to open FPKG Catalog (the first time: right-click -> Open).
+# Terminal: "./FPKG Catalog.command" [command ...]
 cd "$(dirname "$0")" || exit 1
 
 PY=""

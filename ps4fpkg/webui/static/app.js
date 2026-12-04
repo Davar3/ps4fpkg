@@ -225,7 +225,7 @@
     }
   }
 
-  // ── app state, settings, connect ───────────────────────────────────────────
+  // ── app state ──────────────────────────────────────────────────────────────
   async function refresh() {
     const wasBuilding = state.app?.building;
     try {
@@ -235,6 +235,7 @@
     }
     renderRegions();
     renderSettings();
+    if (onboard.open) renderOnboarding();
     renderDetail();
     if (state.app.building) setTimeout(refresh, 1500);
     if (wasBuilding && !state.app.building) search();
@@ -254,40 +255,271 @@
     }));
   }
 
+  // ── settings ───────────────────────────────────────────────────────────────
+  const settings = $('#settings');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function flash(button, text) {
+    const original = button.textContent;
+    button.classList.add('done');
+    button.textContent = text;
+    setTimeout(() => { button.classList.remove('done'); button.textContent = original; }, 1300);
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function openSettings(tab = 'account') {
+    switchTab(tab);
+    renderSettings();
+    if (!settings.open) settings.showModal();
+  }
+
+  function switchTab(tab) {
+    for (const b of settings.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+    for (const p of settings.querySelectorAll('.tab-panel')) p.hidden = p.dataset.panel !== tab;
+  }
+
+  function managerCards(a, jdEl, fdmEl, long) {
+    const jd = a.managers.jdownloader;
+    jdEl.className = `mgr${jd ? ' ok' : ''}`;
+    jdEl.innerHTML = `<span class="dot"></span><div><b>JDownloader 2 ${jd ? 'is running' : 'isn’t running'}</b><small>${jd
+      ? 'Links you send go straight into its LinkGrabber tab.'
+      : long ? 'Start JDownloader 2 and it will be detected automatically. Don’t have it? You can still copy links.'
+        : 'Start JDownloader 2. Click&#39;n&#39;Load (port 9666) is on by default.'}</small></div>`;
+    const fdm = a.managers.fdm;
+    fdmEl.className = `mgr${fdm ? ' ok' : ''}`;
+    fdmEl.innerHTML = `<span class="dot"></span><div><b>Free Download Manager ${fdm ? 'found' : 'not found'}</b><small>${fdm
+      ? 'Links can open in its “new download” window.' : 'Optional.'}</small></div>`;
+  }
+
   function renderSettings() {
     const a = state.app;
-    $('#connState').textContent = a.connected ? 'Connected' : 'Not connected';
-    $('#openConnect').textContent = a.connected ? 'Reconnect' : 'Connect';
-    for (const b of $('#via').children) {
-      b.className = b.dataset.via === via() ? 'on' : '';
-      b.disabled = b.dataset.via === 'fdm' && !a.managers.fdm;
+    if (!a) return;
+    const c = a.cookie;
+    const card = $('#cookieCard');
+    card.className = `status-card${c.logged_in ? ' ok' : ''}`;
+    card.innerHTML = c.logged_in
+      ? `<span class="dot"></span><div><b>Signed in</b><small>${c.count} cookies saved · downloads are authorised</small></div>`
+      : `<span class="dot"></span><div><b>No login cookie yet</b><small>${c.count ? `Saved cookies are missing ${esc(c.missing.join(', '))}` : 'Search works without one; downloading needs it.'}</small></div>`;
+    $('#cookieTest').disabled = !c.logged_in;
+    $('#cookieHeader').disabled = !c.count;
+    $('#cookieClear').disabled = !c.count;
+
+    const built = a.updated ? new Date(a.updated).toLocaleDateString() : 'never';
+    $('#catalogStats').innerHTML = `
+      <div class="stat"><b>${a.games.toLocaleString()}</b><span>games</span></div>
+      <div class="stat"><b>${size(a.size)}</b><span>total size</span></div>
+      <div class="stat"><b>${a.with_covers.toLocaleString()}</b><span>with covers</span></div>
+      <div class="stat"><b>${esc(built)}</b><span>last updated</span></div>`;
+
+    managerCards(a, $('#mgrJd'), $('#mgrFdm'), false);
+    for (const select of [$('#viaSelect'), $('#obVia')]) {
+      select.value = via();
+      select.querySelector('[value="fdm"]').disabled = !a.managers.fdm;
     }
-    $('#catalogState').textContent = a.building ? 'Updating' : `${a.games.toLocaleString()} games`;
-    $('#update').disabled = a.building;
+    $('#aboutText').textContent = `ps4fpkg ${a.version} · ${a.platform} · data folder: ${a.data_dir}`;
   }
 
-  function openConnect() {
-    $('#settings').close();
-    $('#connectError').hidden = true;
-    $('#connect').showModal();
-  }
+  // Catalog builds: one poller feeds both the Settings tab and the setup guide.
+  let buildCursor = 0;
+  let buildTimer = 0;
 
-  async function connect(text) {
-    const error = $('#connectError');
-    error.hidden = true;
-    $('#paste').disabled = true;
+  async function startBuild(force) {
     try {
-      await api('/api/cookies', { text });
-      $('#connect').close();
-      toast('Connected');
-      refresh();
+      await api('/api/build', { force });
     } catch (e) {
-      error.textContent = e.message;
-      error.hidden = false;
-    } finally {
-      $('#paste').disabled = false;
+      toast(e.message, true);
+      return;
+    }
+    buildCursor = 0;
+    $('#buildLog').textContent = '';
+    $('#obBuildLog').textContent = '';
+    refresh();
+    pollBuild();
+  }
+
+  async function pollBuild() {
+    clearTimeout(buildTimer);
+    let data;
+    try {
+      data = await api(`/api/build?since=${buildCursor}`);
+    } catch {
+      return;
+    }
+    for (const log of [$('#buildLog'), $('#obBuildLog')]) {
+      if (!data.lines.length) continue;
+      log.hidden = false;
+      log.textContent += `${data.lines.join('\n')}\n`;
+      log.scrollTop = log.scrollHeight;
+    }
+    buildCursor = data.next;
+    $('#buildProgress').hidden = !data.running;
+    $('#obBuildProgress').hidden = !data.running;
+    $('#buildBtn').disabled = data.running;
+    $('#rebuildBtn').disabled = data.running;
+    $('#obBuild').disabled = data.running;
+    $('#stopBtn').hidden = !data.running;
+    if (data.running) {
+      buildTimer = setTimeout(pollBuild, 700);
+      return;
+    }
+    if (data.error) toast(`Catalog update failed: ${data.error}`, true);
+    else if (data.summary) toast(`Catalog updated: ${data.summary}`);
+    await refresh();
+    search();
+    if (onboard.open && obStep === 'catalog' && state.app.games) obGo('cookie');
+  }
+
+  async function saveCookie(text, button) {
+    try {
+      const res = await api('/api/cookies', { text });
+      if (button) flash(button, 'Saved');
+      toast(res.verified ? 'Cookie saved. Downloads are authorised.' : 'Cookie saved.');
+      await refresh();
+      return res;
+    } catch (e) {
+      toast(e.message, true);
+      return null;
     }
   }
+
+  // ── setup guide ────────────────────────────────────────────────────────────
+  const onboard = $('#onboard');
+  const OB_STEPS = ['welcome', 'catalog', 'cookie', 'manager'];
+  let obStep = 'welcome';
+
+  function openOnboarding(step = 'welcome') {
+    if (settings.open) settings.close();
+    obGo(step);
+    if (!onboard.open) onboard.showModal();
+  }
+
+  function obGo(step) {
+    obStep = step;
+    const index = OB_STEPS.indexOf(step);
+    onboard.querySelectorAll('#obSteps li').forEach((li, i) => {
+      li.classList.toggle('on', i === index);
+      li.classList.toggle('done', i < index);
+    });
+    for (const p of onboard.querySelectorAll('.ob-panel')) {
+      p.hidden = p.dataset.panel !== step;
+      p.scrollTop = 0;
+    }
+    $('#obCookieResult').hidden = true;
+    renderOnboarding();
+    onboard.querySelector(`.ob-panel[data-panel="${step}"] .btn-primary:not([disabled])`)?.focus({ preventScroll: true });
+  }
+
+  function renderOnboarding() {
+    const a = state.app;
+    if (!a) return;
+    const built = a.games > 0;
+    const card = $('#obCatalogCard');
+    card.className = `status-card${built ? ' ok' : ''}`;
+    card.innerHTML = built
+      ? `<span class="dot"></span><div><b>Catalog ready: ${a.games.toLocaleString()} games</b><small>${a.with_covers.toLocaleString()} with covers · ${size(a.size)} in total</small></div>`
+      : `<span class="dot"></span><div><b>${a.building ? 'Building…' : 'Not built yet'}</b><small>${a.building ? 'This takes about a minute.' : 'Click “Build catalog”. Takes about a minute.'}</small></div>`;
+    $('#obBuild').textContent = built ? 'Update now' : 'Build catalog';
+    $('#obBuild').classList.toggle('btn-primary', !built);
+    $('#obCatalogNext').hidden = !built;
+
+    const signedIn = a.cookie.logged_in;
+    $('#obCookieNext').disabled = !signedIn;
+    for (const t of onboard.querySelectorAll('.ob-task[data-task]')) t.classList.toggle('done', signedIn);
+    const already = $('#obCookieAlready');
+    already.hidden = !signedIn;
+    already.textContent = `✓ You’re already signed in (${a.cookie.count} cookies saved). Repeat the steps below only if downloads stop working.`;
+
+    managerCards(a, $('#obJd'), $('#obFdm'), true);
+    $('#obCopyCookie').disabled = !a.cookie.count;
+  }
+
+  function obResult(kind, text) {
+    const el = $('#obCookieResult');
+    el.hidden = false;
+    el.className = `ob-result ${kind}`;
+    el.textContent = kind === 'ok' ? `✓ ${text}` : text;
+  }
+
+  async function obSaveCookie(text) {
+    if (!String(text || '').trim()) {
+      obResult('bad', 'Nothing to save yet. Paste the exported cookies first.');
+      return;
+    }
+    obResult('wait', 'Saving and checking with archive.org…');
+    try {
+      const res = await api('/api/cookies', { text });
+      $('#obCookieText').value = '';
+      await refresh();
+      obResult('ok', res.verified
+        ? 'Cookie works. Downloads are authorised. You’re all set.'
+        : 'Saved. You’re signed in. (Build the catalog to test a real download.)');
+    } catch (e) {
+      obResult('bad', e.message);
+    }
+  }
+
+  function finishOnboarding() {
+    localStorage.onboarded = '1';
+    onboard.close();
+    q.focus();
+    if (state.app?.cookie.logged_in) toast('All set. Type a game name to start.');
+  }
+
+  onboard.addEventListener('click', (e) => {
+    if (e.target.closest('[data-ob-next]')) {
+      const next = OB_STEPS[OB_STEPS.indexOf(obStep) + 1];
+      if (next) obGo(next);
+    } else if (e.target.closest('[data-ob-back]')) {
+      const prev = OB_STEPS[OB_STEPS.indexOf(obStep) - 1];
+      if (prev) obGo(prev);
+    }
+  });
+  onboard.addEventListener('cancel', (e) => { e.preventDefault(); finishOnboarding(); });
+  $('#obClose').addEventListener('click', finishOnboarding);
+  $('#obFinish').addEventListener('click', finishOnboarding);
+  $('#obSkipCookie').addEventListener('click', () => obGo('manager'));
+  $('#obBuild').addEventListener('click', () => startBuild(false));
+  $('#obPaste').addEventListener('click', async () => {
+    try {
+      obSaveCookie((await api('/api/clipboard')).text);
+    } catch (e) {
+      obResult('bad', 'Couldn’t read the clipboard. Click in the box and press Ctrl+V instead.');
+      $('#obCookieText').focus();
+    }
+  });
+  $('#obCookieText').addEventListener('paste', (e) => {
+    const text = e.clipboardData?.getData('text');
+    if (text) {
+      e.preventDefault();
+      obSaveCookie(text);
+    }
+  });
+  $('#obSaveCookie').addEventListener('click', () => obSaveCookie($('#obCookieText').value));
+  $('#obCookieFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (file) obSaveCookie(await file.text());
+    e.target.value = '';
+  });
+  $('#obCopyCookie').addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    try {
+      const res = await api('/api/cookie-header');
+      if (await copyText(res.header)) {
+        flash(button, 'Copied');
+        toast('Cookie copied. Paste it into JDownloader’s archive.org account.');
+      }
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
 
   // ── events ─────────────────────────────────────────────────────────────────
   let typing = 0;
@@ -333,45 +565,70 @@
   $('#primary').addEventListener('click', () => download(targets()));
   $('#secondary').addEventListener('click', () => copy(targets()));
 
-  $('#openSettings').addEventListener('click', () => $('#settings').showModal());
-  $('#openConnect').addEventListener('click', openConnect);
-  $('#via').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b || b.disabled) return;
-    localStorage.via = b.dataset.via;
-    renderSettings();
-    renderDetail();
+  $('#openSettings').addEventListener('click', () => openSettings('account'));
+  for (const b of settings.querySelectorAll('.tabs button')) b.addEventListener('click', () => switchTab(b.dataset.tab));
+  for (const b of settings.querySelectorAll('[data-close]')) b.addEventListener('click', () => settings.close());
+  settings.addEventListener('click', (e) => { if (e.target === settings) settings.close(); });
+
+  for (const select of [$('#viaSelect'), $('#obVia')]) {
+    select.addEventListener('change', () => {
+      localStorage.via = select.value;
+      renderSettings();
+      renderDetail();
+    });
+  }
+
+  $('#cookieFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (file) $('#cookieText').value = await file.text();
+    e.target.value = '';
   });
-  $('#update').addEventListener('click', async () => {
-    await api('/api/build', {}).catch((e) => toast(e.message, true));
+  $('#cookieSave').addEventListener('click', async (e) => {
+    if (await saveCookie($('#cookieText').value, e.currentTarget)) $('#cookieText').value = '';
+  });
+  $('#cookieTest').addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try {
+      await api('/api/cookies/test', {});
+      toast('Cookie works. Downloads are authorised.');
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $('#cookieHeader').addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    try {
+      const res = await api('/api/cookie-header');
+      if (await copyText(res.header)) {
+        flash(button, 'Copied');
+        toast('Cookie copied. Paste it into your download manager’s archive.org settings.');
+      }
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+  $('#cookieClear').addEventListener('click', async () => {
+    if (!confirm('Remove the saved archive.org cookie from this computer?')) return;
+    await api('/api/cookies/clear', {}).catch((err) => toast(err.message, true));
+    toast('Cookie removed');
     refresh();
   });
+  $('#rerunSetup').addEventListener('click', (e) => { e.preventDefault(); openOnboarding('cookie'); });
+  $('#buildBtn').addEventListener('click', () => startBuild(false));
+  $('#rebuildBtn').addEventListener('click', () => {
+    if (confirm('Re-read every letter of the catalog? This takes about a minute.')) startBuild(true);
+  });
+  $('#stopBtn').addEventListener('click', () => api('/api/build/stop', {}).catch(() => {}));
+  $('#openData').addEventListener('click', () => api('/api/open', { link: 'data-dir' }).catch(() => {}));
 
-  for (const dialog of document.querySelectorAll('dialog')) {
-    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
-  }
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-link]');
-    if (b) api('/api/open', { link: b.dataset.link }).catch((err) => toast(err.message, true));
-  });
-  $('#paste').addEventListener('click', async () => {
-    try {
-      connect((await api('/api/clipboard')).text);
-    } catch (e) {
-      $('#connectError').textContent = e.message;
-      $('#connectError').hidden = false;
-    }
-  });
-  document.addEventListener('paste', (e) => {
-    const text = e.clipboardData?.getData('text');
-    if ($('#connect').open && text) {
-      e.preventDefault();
-      connect(text);
-    }
-  });
-  $('#later').addEventListener('click', () => {
-    sessionStorage.later = '1';
-    $('#connect').close();
+    const b = e.target.closest('[data-open]');
+    if (!b) return;
+    e.preventDefault();
+    api('/api/open', { link: b.dataset.open }).catch((err) => toast(err.message, true));
   });
 
   function columns() {
@@ -413,7 +670,7 @@
       e.preventDefault();
       state.games.forEach((_, i) => toggle(i, true));
     } else if (e.key === ',') {
-      $('#settings').showModal();
+      openSettings('account');
     } else if (e.key.length === 1 && !mod && !e.altKey) {
       q.focus(); // start typing anywhere to search
     }
@@ -433,12 +690,13 @@
 
   (async () => {
     await refresh();
-    if (state.app && !state.app.games && !state.app.building) {
-      await api('/api/build', {}).catch(() => {});
-      await refresh();
-    }
+    if (!state.app) return;
+    if (!state.app.games && !state.app.building) await startBuild(false);
+    else if (state.app.building) pollBuild();
     await search();
-    if (state.app && !state.app.connected && !sessionStorage.later) openConnect();
+    const a = state.app;
+    if (!localStorage.onboarded) openOnboarding(a.cookie.logged_in && a.games ? 'manager' : 'welcome');
+    else if (!a.cookie.logged_in) openOnboarding(a.games ? 'cookie' : 'catalog');
     else q.focus();
   })();
 })();

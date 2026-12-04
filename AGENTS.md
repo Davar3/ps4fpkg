@@ -7,8 +7,11 @@ download link to a download manager.
 
 - **Standard library only.** No runtime dependencies, no frontend build step.
 - **Nothing breaks silently.** Run the tests before and after a change.
-- **Keep the UI quiet.** No taglines, helper text or secondary labels. If a
-  screen needs explanation, change the layout instead.
+- **Main screen stays minimal**: search, region filter, grid, detail panel. No
+  taglines or helper text there.
+- **Setup guide and Settings explain in plain words.** People found the
+  step-by-step guide and the tabbed Settings clearer than a terse version, so
+  keep their explanations.
 - Never commit `cookies.txt`, `games.db` or anything under the user data folder.
 
 ## Layout
@@ -25,6 +28,8 @@ download link to a download manager.
 | `ps4fpkg/webui/server.py` | local HTTP server; the whole API is the `ROUTES` table |
 | `ps4fpkg/webui/static/` | the UI: `index.html`, `app.css`, `app.js` (plain, no build) |
 | `tests/test_ps4fpkg.py` | all tests; no network |
+| `FPKG Catalog.bat` / `.command`, `ps4fpkg.sh` | double-click launchers (Windows / macOS / Linux) |
+| `assets/` | app icon, drawn by `scripts/make_icon.py` |
 
 ## Commands
 
@@ -33,6 +38,7 @@ python -m unittest discover -s tests -v       # tests
 python ps4fpkg.py gui --no-browser --port 8765  # run the UI, open the printed URL
 python ps4fpkg.py search lego --json          # machine-readable search
 python scripts/build_app.py                   # standalone app (pip install pyinstaller)
+python ps4fpkg.py shortcut                    # Desktop + Start menu shortcut (Windows)
 ```
 
 ## Adding an API endpoint
