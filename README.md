@@ -34,34 +34,42 @@ no repeated logins.
 
 ## Quick start
 
-Requires **Python 3.9+** and nothing else — no `pip install`, no dependencies.
+Requires **Python 3.9+** and nothing else — no third-party packages.
+
+**A. Run it in place** (nothing to install):
 
 ```powershell
-git clone <your-repo-url>
+git clone https://github.com/Davar3/ps4fpkg.git
 cd ps4fpkg
-
-# 1. Build the local catalog (all 26 letter folders, ~1 minute, rate-limited)
-python ps4fpkg.py build-index
-
-# 2. Add your archive.org session (the app will also prompt you for this)
-python ps4fpkg.py cookies import C:\path\to\archive-cookies.json
-
-# 3. Search and copy
-python ps4fpkg.py limbo --copy
+python ps4fpkg.py build-index      # one time, ~1 minute
+python ps4fpkg.py gui              # the window
 ```
 
-Or open the window:
-
-```powershell
-python ps4fpkg.py gui
-```
-
-Optional — install a `ps4fpkg` command on your PATH:
+**B. Install the `ps4fpkg` command** so it works from any folder:
 
 ```powershell
 pip install -e .
+ps4fpkg build-index
+ps4fpkg gui
 ps4fpkg limbo --copy
 ```
+
+**Windows convenience:** `ps4fpkg.bat` in the project folder — double-click it for
+the window, or `ps4fpkg.bat search limbo --copy` for the clipboard.
+
+### Where everything lives
+
+| What | Where |
+| --- | --- |
+| Program (source) | the folder you cloned, e.g. `C:\Users\you\ps4fpkg` |
+| Game catalog (`games.db`) | `%APPDATA%\ps4fpkg\games.db` |
+| Your cookie (`cookies.txt`) | `%APPDATA%\ps4fpkg\cookies.txt` |
+| Settings (`config.json`) | `%APPDATA%\ps4fpkg\config.json` |
+
+On Linux/macOS the data folder is `~/.local/share/ps4fpkg` or
+`~/Library/Application Support/ps4fpkg`. Your index and cookie are kept **per
+user, outside the repo**, so they survive updates and are never committed. Delete
+the data folder to start over (you'll need to rebuild and re-import cookies).
 
 ---
 
